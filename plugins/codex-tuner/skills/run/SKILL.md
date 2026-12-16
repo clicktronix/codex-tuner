@@ -1,89 +1,91 @@
 ---
 name: run
-description: Implement or resume an authorized task from its spec, verify the actual changes, review the candidate and carry delivery through the permitted stage.
+description: Implement or resume a task, verify and review it, then deliver as authorized.
 ---
 
 # Run a task
 
-Use `[--auto] [--local-only] [spec path or task]`. Resume the current task from its spec,
-branch, open PR/MR and existing review thread. If the change already landed, reconcile the
-result. A request for planning or review alone ends with that deliverable.
+Use `[--auto | --local-only] <spec | task>`. Resume from the spec, branch, PR/MR and review
+thread. If already merged, reconcile the result. For planning or review alone, return that deliverable.
 
 ## 1. Establish the contract
 
-Read the applicable repository rules, [task flow](../task-flow/SKILL.md), the spec and its affected
-code and consumers. Check the target, branch and delivery scope in each participating checkout.
-When the user asked to implement a task without a spec, write the short [task contract](../spec/SKILL.md)
-on the task branch and proceed with decisions already supplied. Ask only for a consequential missing
-decision. When commits are reserved, use a working spec and `--local-only`.
+For each repository, follow its root agent-rules block or, if absent, the
+[bundled rule-loading instructions](../../assets/agent-rules/instruction.md).
+Read the spec, affected code and consumers. Check the target and task branches and follow
+[SDLC procedures](references/sdlc.md) for rules, tracking and cleanup.
 
-Use the client's native plan for substantial work. Track units, acceptance, verification, review
-and the authorized handoff there. Use Goal mode when the user requested it and the host provides
-it. An ordinary run can finish in the current session. Existing task and repository permissions
-govern commits, remote writes, board changes, merge and deployment independently.
+If implementation lacks a spec, write a short [task contract](../spec/SKILL.md) on the task branch.
+Reuse settled decisions. Ask only about consequential gaps. When the owner reserves commits, use
+an uncommitted spec and `--local-only`. Track substantial work, acceptance, checks, review and
+delivery in the native plan. Use Goal mode only when requested and available.
 
-| Delivery scope | Last authorized action |
+### Delivery scope
+
+For each checkout, stop at the earliest limit set by the user, repository policy and `delivery`.
+Check permission for each write. Use `--auto` only when the user requests unattended work.
+It grants no additional permissions. If both flags appear, follow `--local-only`.
+
+| Scope | Last permitted action |
 | --- | --- |
-| `local` or `--local-only` | Implement, test and review locally. Preserve uncommitted changes when commits are reserved. |
-| `draft` | Push the task branch, open or update its draft PR/MR, attach authorized evidence, and leave it a draft. |
-| `pr` | Deliver the requested PR/MR, including readiness and observing applicable CI. Hand over merge readiness. |
-| `merge` | Recheck the route and merge the verified head when the user authorized merge. |
+| `local` or `--local-only` | Implement, test and review locally. Keep changes uncommitted when requested. |
+| `draft` | Push the branch, open or update a draft PR/MR, attach authorized evidence and leave it in draft. |
+| `pr` | Deliver the open PR/MR, observe CI and report whether it can merge. |
+| `merge` | Merge the verified commit only with explicit user permission for this task and a checked route. |
 
-An explicit PR request covers its task branch push and ordinary evidence comments. Use `--auto`
-only for requested unattended delivery. It can authorize merge within the agreed scope. It grants no
-deployment, publishing, migration, force-push or destructive data operation. A narrower
-request or repository rule wins. A planned stage describes the intended destination. Only the
-user's authorization permits widening it. For `auto_ready: no`, resolve the listed prerequisites
-within the current task and recheck readiness before the stage that depends on them.
-Keep doing local work when authentication, a remote,
-a human acceptance step or publication permission blocks a later stage. Ask once when that step
-is necessary and the user has not already reserved it for themselves.
+A PR request includes its branch push and ordinary evidence comments. Deployment, publishing a
+release, migrations, force-pushes and destructive operations each need separate authorization.
+For `auto_ready: no`, resolve prerequisites and recheck readiness before the affected step.
+Continue local work while authentication, remote access, permissions or human checks are pending.
+Ask once at the point of need unless the user reserved the action.
 
 ## 2. Implement and prove
 
-Run the check that exposes the original behavior. Confirm the expected failure, implement the
-change and run the checks that exercise it. For docs or configuration, use an observable baseline.
-Read the whole diff, including untracked paths and generated outputs. Follow
-[verification](../../references/verification.md) for negative proof and acceptance.
+Confirm the check fails for the expected reason. For docs or configuration, record an observable
+baseline. Implement the change, run focused checks and [verify acceptance](../../references/verification.md),
+including failure cases.
 
-Use independent units with disjoint ownership when delegated work is authorized and useful.
-The parent integrates and verifies their combined result. For long checks, wait on the same job
-and inspect its result. Follow [task resources](../../references/resources.md) for previews and
-containers. Run heavy checks through `<plugin-root>/scripts/heavy.sh` as its
-[heavy checks](../../references/resources.md#heavy-checks) section describes; an e2e suite takes
-`--weight 2`.
+When delegation is authorized, run independent units with disjoint ownership in parallel.
+Handle a lone unit yourself unless isolation helps, for example with large debugging logs.
+Executors run `target_test`. The lead agent integrates their work, runs full suites and starts containers.
+
+Follow [task resources](../../references/resources.md) for previews, containers and heavy checks.
+Use `<plugin-root>/scripts/heavy.sh` with the [documented weights](../../references/resources.md#heavy-checks).
+Wait for the original job and inspect its result.
+
+With `full_test_cadence: per-candidate` (default), run `full_test` once on the assembled candidate
+before review. With `per-batch`, also run it after each integrated batch. Record the command,
+candidate and result. Include required e2e checks. No Codex Tuner hook enforces this schedule.
 
 ## 3. Verify the actual candidate
 
-Inspect tracked, staged and untracked changes. When commits are permitted, stage the intended
-paths, review the staged diff and commit on the task branch. Finalize the spec path before
-pinning review. Record the base, full HEAD and tree of the clean candidate. When offline,
-use the known base and record that target synchronization is pending.
+Read the full diff, including staged, unstaged, untracked and generated files. Finalize the spec
+path before review. When permitted, stage intended paths, inspect the staged diff and commit on
+the task branch. Record the base, full HEAD and tree for a clean commit. Offline, use the known
+base and mark target synchronization pending.
 
-Run [verify-feature](../verify-feature/SKILL.md) on that candidate or the actual uncommitted
-worktree. Pass the spec, base, checks already run, the working directory and a private scratch
-file outside the checkout. Read the resulting evidence. Preserve every unproved criterion
-and any user decision about it. Reuse observations while their inputs are unchanged. A fix
-needs verification of affected criteria and a record identifying the new candidate.
+Run [verify](../verify/SKILL.md) on that commit or the actual worktree. Supply the spec, base,
+checkout, prior checks and a private evidence file outside the checkout. Read the record,
+including unproved criteria and user decisions. After each fix, identify the new candidate and
+recheck affected criteria.
 
 ## 4. Review proportionally
 
-Review the complete task diff for the agreed outcome and repository standards. Use
-[deep-review](../deep-review/SKILL.md) for sensitive changes, a large production diff, or a
-cross-service boundary. Use the ordinary repository review for the rest. If a reviewer is
-unavailable, do the local review yourself. Validate findings at their source and consumers,
-fix regressions within scope and retain evidence for refuted findings.
+Review the full task diff against the agreed outcome and repository standards. Use
+[deep-review](../deep-review/SKILL.md) for sensitive changes, large production diffs or
+cross-service work. Otherwise follow the repository's review process. If a reviewer is
+unavailable, review locally and keep required approval pending. Validate findings against
+the source and consumers. Retain evidence for refuted findings.
 
-For a dirty or local-only handoff, return the base, changed and new paths, acceptance evidence,
-findings and the next reserved action. A worktree review can include uncommitted files.
-Only a clean commit can receive an exact-SHA approval. When publication is reserved but
-committed-candidate review is authorized, record that review locally without creating a PR.
+For uncommitted or local-only work, return the base, changed and new paths, acceptance evidence,
+findings and next reserved action. Only a clean commit can receive approval for a specific SHA.
+Keep authorized review of a local commit private when publication is reserved.
 
 ## 5. Review rounds and delivery
 
-Use the spec's review owner. `review: claude` (the default for older specs) uses the authorized
-read-only companion. `review: local` uses the owner's exact-candidate judgement when the owner
-selected that mode. A missing installation or exhausted review rounds leave required approval pending.
+Follow the spec's `review` mode. `claude` uses the authorized read-only companion.
+`local` requires the owner's decision on this commit. If `review` is missing, GitHub defaults
+to `claude`. Specify the mode before a local Git merge.
 
 For Claude review, keep the thread, literal initial base and tracked spec fixed. Pass the evidence
 file and gaps with the request. Omit `--cap` to use the saved round limit, or the companion's
@@ -93,26 +95,30 @@ default on a new thread. Pass a smaller limit when agreed.
 $codex-cc-triage:claude-review --required --base <base-sha> --spec "<spec-path>" --thread <thread> Review the complete candidate and its acceptance evidence.
 ```
 
-Finish each round before editing, committing or pushing a fix. Record its result with the
-companion. Save the receipt in a private directory under a distinct name per claim. An approval
-receipt is the output of `<plugin-root>/scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"`.
-For validated blocking findings (also at the cap), or a local review decision, write
-`codex-tuner-verdict: <APPROVE|REQUEST_CHANGES> <full judged SHA>` to that round's file.
-An incomplete round has no publishable verdict. Keep the same file on retry.
+Finish each round before editing, committing or pushing fixes. Record Claude rounds with the
+companion. Save each completed verdict in a private file (the receipt). Use a unique filename
+per round and keep it on retry. An incomplete round has no publishable verdict.
 
-Read the [delivery routes](references/delivery.md) before the first remote write. Publish the
-receipt immediately when allowed. When the forge is unavailable, keep it, continue safe fixes,
-and retry against the original SHA before the next push. Resolve confirmed findings, reverify
-and review the next clean candidate. Refuting or waiving every finding on the same SHA still
-requires a fresh decision. When the review rounds run out, continue safe work and report the missing
-approval once. After the owner agrees to more rounds, renew the same thread through the companion's
+- For Claude approval, save the output of `<plugin-root>/scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"`.
+- For confirmed blockers, including the last round, save `codex-tuner-verdict: REQUEST_CHANGES <full SHA>`.
+- For local review, use the same format with the owner's `APPROVE` or `REQUEST_CHANGES` decision.
+
+Read [delivery routes](references/delivery.md) before the first remote write. Publish the verdict
+from each receipt as soon as authorized. If the host is offline, keep the file, continue safe fixes and retry against
+the original SHA before the next push.
+
+Fix confirmed issues in scope, verify and review the new candidate. If all findings are refuted or
+waived without changes, get a fresh verdict on that SHA. When rounds run out, report pending approval once
+and continue safe work. With the owner's agreement, extend the same thread using
 `review-state.sh renew "$THREAD" --by "$OWNER"`.
 
-Before publication and merge, synchronize the target. If it advanced, integrate it and refresh
-affected evidence. The integration merge takes a normal review round. Follow the selected route
-through the last permitted action.
+After approval, run `full_test` on the approved SHA unless a passing CI job on that exact SHA
+ran that full command. A generic green status or an earlier SHA is not that evidence. If the check
+fails, fix the defect, refresh affected evidence and review the new candidate.
 
-A coupled outcome is delivered as a set. Verify combined acceptance from the primary spec,
-check each route before the first merge, and confirm each rollout prerequisite with its named
-command. On a partial delivery, name the landed and pending candidates. After an observed merge
-follow [task flow](../task-flow/SKILL.md) for the correct target, tracker and cleanup.
+Synchronize the target before publication and merge. If it advanced, integrate it, refresh affected
+evidence and review the integration in a normal round. Follow the selected route to its authorized limit.
+
+For coupled repositories, verify combined acceptance from the primary spec. Check all routes before
+the first merge and confirm rollout prerequisites with their recorded commands. Report landed and
+pending commits on partial delivery. After an observed merge follow [SDLC procedures](references/sdlc.md#merge-and-cleanup).

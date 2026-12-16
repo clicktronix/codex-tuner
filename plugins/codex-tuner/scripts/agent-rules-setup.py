@@ -38,12 +38,15 @@ def proposed(current, block):
         raise ValueError("ambiguous agent-rules markers; nothing written")
     start = current.index(BEGIN)
     stop = current.index(END) + len(END)
-    if stop < start:
-        raise ValueError("reversed agent-rules markers; nothing written")
-    if current[start:stop] != block.rstrip("\n"):
-        raise ValueError(
-            "existing agent-rules block differs; review it manually; nothing written"
-        )
+    # A matching block after a Markdown fence could be an example. Leave it
+    # for manual inspection instead of interpreting the surrounding Markdown.
+    if (
+        current[start:stop] != block.rstrip("\n")
+        or (start and current[start - 1] != "\n")
+        or current[stop : stop + 1] not in ("", "\n")
+        or any(fence in current[:start] for fence in ("```", "~~~"))
+    ):
+        raise ValueError("conflicting or ambiguous agent-rules block; review manually; nothing written")
     if start == 0:
         return current
     # Consume the newline that terminated the block's last line, mirroring the
@@ -74,7 +77,7 @@ def main():
                 ["git", "-C", args.repo, "rev-parse", "--show-toplevel"],
                 text=True,
                 stderr=subprocess.PIPE,
-            ).strip()
+            ).removesuffix("\n")
         ).resolve()
     except subprocess.CalledProcessError as exc:
         raise ValueError(

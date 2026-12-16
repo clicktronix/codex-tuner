@@ -418,9 +418,7 @@ def validate(root: Path) -> list[str]:
         "spec": True,
         "run": True,
         "deep-review": True,
-        "verify-feature": True,
-        "task-flow": True,
-        "agent-rules": True,
+        "verify": True,
         "setup": True,
     }
     actual_skills = {

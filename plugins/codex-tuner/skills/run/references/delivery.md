@@ -16,7 +16,7 @@ one project. Synchronize the agreed target and require the candidate to include 
 
 Find a PR/MR for this project, source branch and target. Resume an existing request and reconcile
 a merged request. Otherwise push the named task branch once and open at the authorized stage.
-Use a draft for draft scope. Keep receipts under their original names when resuming.
+Use a draft for draft scope. Use the saved receipt when resuming.
 
 ### GitHub
 
@@ -61,7 +61,7 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
    `glab mr create --draft --source-branch "$BRANCH" --target-branch "$TARGET"` with the selected
    project, title and description. Read the MR by API. Check `state=opened`, source and target project
    IDs, both branches and `sha=$SHA`. A draft stays a draft under draft-only authority.
-2. In Claude mode run `scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"` on the clean approved
+2. In Claude mode run `<plugin-root>/scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"` on the clean approved
    candidate. Use the round's local receipt from the run; for a blocking verdict retain the SHA
    captured before dispatch. Publish the verification file and verdict as MR notes from files.
    Use `jq -Rs '{body:.}' < "$FILE" | glab api "$MR_API/notes" --hostname "$FORGE" --method POST --input -`.
@@ -73,7 +73,8 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
    corresponding verification evidence. Read the MR's current
    [approval state](https://docs.gitlab.com/api/merge_request_approvals/) and respect required people,
    unresolved threads and merge checks. A pending required approval remains a human handoff.
-4. Read `head_pipeline`. Require a successful target-project pipeline on the exact head. For a
+4. Read `head_pipeline`. For both `required` and `any` on GitLab, require a successful
+   target-project pipeline on the exact head. For a
    merged-results pipeline, fetch its merge ref and prove the pipeline commit's second parent is the
    candidate. Under `none:<reason>`, require an absent pipeline and the author's exact-SHA
    `codex-tuner-local-ci` note. Existing failed, pending or skipped pipelines remain pending delivery.
@@ -91,13 +92,15 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
 
 ## Local Git target
 
-For a local handoff, preserve the user's checkout and return the evidence. A local **merge** is a
-separate task with `host: local`, `delivery: merge`, `merge: ff` and `ci: none:<reason>`.
+For a local handoff, preserve the user's checkout and return the evidence. A local **merge** requires `host: local`,
+`delivery: merge`, `merge: ff`, `review: claude` or `review: local`, and `ci: none:<reason>`.
 Use a clean committed candidate and its declared target. Verify as usual and run the named local
 CI substitute. Save each record on the judged commit with
 `git notes --ref=codex-tuner append -F "$FILE" "$SHA"`. The records are the verifier's exact-SHA
 file, each round's verdict line, and `codex-tuner-local-ci: <SHA> <command and result>`.
-Keep a repeated note for a given receipt from superseding a newer judgement.
+For Claude approval, use only the first line from
+`python3 "<plugin-root>/scripts/finish-review.py" "$ROUND_FILE"`, which converts the receipt
+to `codex-tuner-verdict: APPROVE <SHA>`. Skip previously recorded rounds on retry.
 
 Use the local gate below for a preflight. Omit `--check-only` only when merge is authorized.
 The gate checks the local target and notes, runs the companion check when declared, and

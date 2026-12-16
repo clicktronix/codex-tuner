@@ -143,17 +143,18 @@ class SetupTests(unittest.TestCase):
         self.assertIn("agent-rules:begin", self.target.read_text())
         self.assertIn(str(self.target), self.run_setup("check"))
 
-    def test_modified_block_is_not_overwritten(self):
-        self.run_setup()
-        text = self.target.read_text().replace(
-            "Repository rule loading", "My changed loading"
-        )
-        self.target.write_text(text)
-        self.run_setup(code=2)
-        self.assertEqual(self.target.read_text(), text)
-
     def test_malformed_markers_are_not_overwritten(self):
+        self.run_setup()
+        block = self.target.read_text()
         for text in (
+            block.replace("Repository rule loading", "Owner policy"),
+            block + block,
+            "Treat `<!-- agent-rules:begin -->` and `<!-- agent-rules:end -->` as reserved.\n",
+            "<!-- agent-rules:end --><!-- agent-rules:begin -->\nOwner prose\n",
+            "```markdown\n" + block + "```\n",
+            "~~~\n" + block + "~~~\n",
+            "Inline " + block,
+            block.rstrip() + " inside prose",
             "<!-- agent-rules:begin -->",
             "<!-- agent-rules:end -->",
             "<!-- agent-rules:end -->\n<!-- agent-rules:begin -->",
@@ -161,8 +162,9 @@ class SetupTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.target.write_text(text)
-                self.run_setup(code=2)
-                self.assertEqual(self.target.read_text(), text)
+                for mode in ("check", "install"):
+                    self.run_setup(mode, code=2)
+                    self.assertEqual(self.target.read_text(), text)
 
     def test_symlink_is_not_followed_for_writes(self):
         external = Path(self.tmp.name) / "owner.md"

@@ -5,6 +5,9 @@ description: Review a high-risk or cross-boundary change against its complete ca
 
 # Deep Review
 
+Before review, follow each repository's root agent-rules block or, if absent, the
+[bundled rule-loading instructions](../../assets/agent-rules/instruction.md).
+
 Identify the comparison base and candidate SHA, the spec or requested outcome, and the verification record. For a working-tree audit also include staged, unstaged and untracked changes and label the result with its actual scope. A required approval needs a clean candidate.
 
 For a committed candidate, resolve both refs to literal SHAs and capture the inventory from the repository root:

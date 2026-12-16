@@ -5,19 +5,31 @@ description: Turn a requested feature, fix or issue into an executable spec, or 
 
 # Specify a task
 
-Use the repository's existing approved contract if it still covers the request. For `--groom <issue>`, use [issue grooming](references/groom.md) and finish at the issue. For implementation, hand the spec to [run](../run/SKILL.md) in this session.
+Reuse an approved contract if it still covers the request. For `--groom <issue>`,
+follow [issue grooming](references/groom.md) and stop at the issue.
 
 ## Establish the outcome
 
-Read applicable repository rules, the issue or local task record, affected code, tests and consumers. Follow the repository's tracker instructions and confirm the target branch from Git. Inspect the available delivery route, CI and review capabilities. If a remote is unavailable, use the known local base for discovery and leave publication pending. For versioned dependencies, check primary documentation.
+Read repository and tracker rules, the task record, affected code, tests and consumers.
+For shared rules and branching follow [SDLC in Codex](../run/references/sdlc.md#shared-rule-in-codex).
+Confirm the target branch from Git. Inspect delivery, CI and review options. If offline,
+use the known local base and defer publication. Check primary docs for versioned dependencies.
 
-Resolve the desired behaviour, who owns the change, affected boundaries, and what observation will prove each criterion. For stateful changes cover persistence, concurrent updates, identity and recovery where relevant. For visual work use [visual acceptance](../../references/verification.md#visual-acceptance). Name the first failing check or other observable baseline. If a fact can only be learned by running code, make that experiment the first implementation step.
+Identify the desired behaviour, owner, affected boundaries and proof for each criterion.
+Consider persistence, concurrency, identity and recovery for stateful changes.
+For visual work follow [visual acceptance](../../references/verification.md#visual-acceptance).
+Record a failing check or observable baseline. If a fact needs an experiment, make it the first implementation step.
 
-Ask about a material decision only after checking existing evidence. Where available use grilling for unresolved product choices, domain modeling for changed vocabulary, and a read-only second perspective for a risky assumption under the task's existing authority and budget. The author decides which observations change the draft.
+Check available evidence before asking about material decisions. When available, use grilling
+for product choices and domain modeling for vocabulary changes. Seek a read-only second opinion
+on risky assumptions within the approved scope and budget. The author decides what to adopt.
 
 ## Record the agreement
 
-Use the repository's spec location and spelling. When no convention exists, use `wiki/PLANS/` if it has a wiki, otherwise `docs/PLANS/`. Put the contract and implementation outline in one file. The implementation outline is guidance for Codex's native plan. For coupled repositories, identify the primary spec, record each contribution and its dependency, and specify the evidence for the combined outcome.
+Follow the repository's spec location and spelling. Otherwise run `bash <plugin-root>/scripts/spec-dir.sh`
+from its checkout. On a docs error, resolve the [docs entry](../setup/SKILL.md#sdlc-and-documentation)
+before choosing a directory. Keep the contract and implementation outline together. The outline
+guides the native plan.
 
 ```markdown
 # <task>
@@ -30,7 +42,10 @@ Issue: <reference or none>
 
 ## Verification
 First failing check or baseline: <command and specific result>
-Targeted and full checks: <commands, environment and data>
+target_test: <focused command for the affected behavior>
+full_test: <complete local validation command>
+full_test_cadence: per-candidate|per-batch
+Environment and data: <services, fixtures and constraints>
 Implementation outline: <ordered changes with a deciding check for each>
 
 ## Delivery
@@ -47,22 +62,47 @@ auto_ready: yes|no
 rollout: <prerequisite and command to confirm it, or none>
 ```
 
-Choose values from repository policy and the user's authorization. `delivery` records the furthest authorized action. `local` leaves a local handoff. `draft` allows draft publication. `pr` allows an open PR/MR. `merge` requires merge authority and a checked route. Local fast-forward uses `host: local` and `merge: ff`. For unresolved or unsupported destinations use `pending`. Record an explicit local review decision when required external review is waived or the agreed route uses only local review. An unavailable reviewer never changes the contract by itself.
+Choose commands from the runbook and CI. The lead agent and reviewer assess coverage. Default to
+`per-candidate` and use `per-batch` when each integrated batch needs a full check.
 
-Set `ci` on its own line to one of these modes and put verification commands in the Verification section:
+Set `delivery` to the last [authorized action](../run/SKILL.md#delivery-scope).
+Use `host: pending` for unresolved or unsupported destinations. For a local fast-forward,
+follow the [local Git requirements](../run/references/delivery.md#local-git-target).
+Record `review: local` only by explicit agreement, including any waiver of external review.
+Keep a required reviewer in the contract if unavailable.
 
-- `required`: the target branch's required checks are the selected ones.
-- `any`: the target requires no check, so every check reported on the candidate is selected.
-- `none:<reason>`: no hosted check runs; an identified local substitute stands in, recorded with the candidate before merge, and the merge gate refuses it when any check is reported.
+### CI modes
 
-Under `required` and `any` a skipped check counts neither way, at least one selected check must pass, and a pending, failed or cancelled check blocks.
+Put `ci` on its own line and commands under Verification. For hosted checks, GitHub selects
+individual checks as below. [GitLab](../run/references/delivery.md#gitlab) evaluates the head pipeline.
 
-A local-only implementation can proceed with unresolved publication, an outstanding human judgement, or a future rollout. Record the item and which step needs it. In coupled work add `second-repo:` for the dependent checkout and spec, and `shared-task:` on the companion.
+- `required`: select the target branch's required checks.
+- `any`: when the target requires none, select all checks reported on the candidate.
+- `none:<reason>`: no hosted checks run. Record the local substitute and result on the
+  candidate before merge. Any reported check invalidates this mode.
 
-Set `auto_ready: yes` when the route and checks are known and every human criterion has an observed result, an agreed machine check or an owner waiver. Otherwise use `no` and name the pending decision. Readiness describes the evidence available for unattended delivery. The `delivery` field and the owner's request set its limit.
+On GitHub, ignore skipped checks in `required` and `any`. At least one selected check must pass.
+Pending, failed or cancelled selected checks block merge.
+
+### Readiness
+
+For coupled repositories, name the primary spec, each contribution, dependencies and combined
+proof. Add `second-repo:` for the dependent checkout and spec, and `shared-task:` in its spec.
+
+Set `auto_ready: yes` only when the route and checks are known and every `[eyes]` criterion
+has an observed result, an agreed machine check or an owner waiver. Otherwise set `no` and
+name the pending decision and blocked step. Track rollout prerequisites separately.
+Readiness grants no permissions. Local implementation can proceed.
 
 ## Handoff
 
-Present open decisions together. An approved issue or a direct implementation request with settled scope can supply the agreement. A planning-only request ends at the requested draft. When writing the spec, use a task branch if permitted and stage only intended files if commits are authorized. Preserve the working copy for local execution when commits are reserved. Create or update external issues, comments and boards only within the task's publication authority. With `tracker: none`, the spec is the task record.
+Present open decisions together. An approved issue or a direct implementation request with
+settled scope can supply agreement. Use a task branch when permitted. Stage only intended files
+and only when commits are authorized. Keep an uncommitted spec available for local work.
 
-For an implementation request, start `$codex-tuner:run <spec>` immediately, including from an uncommitted local spec when appropriate. Use `--local-only` to retain local results and `--auto` for requested unattended delivery within the agreed boundary. Native plan tools track the work when available. Goal mode is optional and requires an explicit request to create a goal.
+Write issues, comments and board updates only with permission. With `tracker: none`, the spec
+is the task record. For an approved spec, follow [tracker and boards](../run/references/sdlc.md#tracker-and-boards)
+even for standalone planning. Skip board writes for draft specs.
+
+End planning at the requested draft or approved spec. For implementation, start
+[`$codex-tuner:run <spec>`](../run/SKILL.md) immediately in this session.

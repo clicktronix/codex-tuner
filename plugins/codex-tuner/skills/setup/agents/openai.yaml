@@ -1,6 +1,6 @@
 interface:
   display_name: "Setup"
-  short_description: "Set up repository rule loading"
+  short_description: "Diagnose and configure repository workflow"
   default_prompt: "Use $codex-tuner:setup for this repository."
 policy:
   products:
