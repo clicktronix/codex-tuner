@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0](https://github.com/clicktronix/codex-tuner/compare/v0.9.0...v0.10.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* Use $codex-tuner:verify instead of $codex-tuner:verify-feature. The setup and run skills now include the guidance from agent-rules and task-flow.
+
+### Features
+
+* align the five Codex skills with cc-tuner ([#32](https://github.com/clicktronix/codex-tuner/issues/32)) ([b0cf4f2](https://github.com/clicktronix/codex-tuner/commit/b0cf4f20b92287f6dd4147985f38cd17f3b25ad8))
+
 ## [0.9.0](https://github.com/clicktronix/codex-tuner/compare/v0.8.2...v0.9.0) (2026-11-22)
 
 
