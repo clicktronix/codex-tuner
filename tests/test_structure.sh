@@ -33,7 +33,7 @@ expect_failure() {
 fixture="$TMP_ROOT/valid-dependencies"
 copy_fixture "$fixture"
 printf '\ndependencies:\n  tools:\n    - type: "mcp"\n      value: "github"\n      description: "GitHub MCP server"\n      transport: "streamable_http"\n      url: "https://api.githubcopilot.com/mcp/"\n' >> \
-  "$fixture/plugins/codex-tuner/skills/task-flow/agents/openai.yaml"
+  "$fixture/plugins/codex-tuner/skills/spec/agents/openai.yaml"
 python3 "$ROOT/tests/validate_structure.py" "$fixture" >/dev/null
 
 fixture="$TMP_ROOT/long-subtitle"

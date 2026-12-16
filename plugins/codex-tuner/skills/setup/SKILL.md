@@ -1,16 +1,81 @@
 ---
 name: setup
-description: Check Codex repository instructions, rule discovery and delivery prerequisites, or install the repository's rule-loading block when requested.
+description: Diagnose Codex plugins, repository rules, instruction parity and delivery readiness, or configure the requested setup.
 ---
 
 # Setup
 
-Default to a read-only check. Report each requested capability and which step needs any missing dependency. Local discovery and verification can proceed while an external route is unavailable.
+Use `[doctor|install] [plugin|companions|agent-rules|parity|sdlc|docs|testing]`.
+For unknown arguments, list these options and stop.
 
-**Instructions.** Read the effective root `AGENTS.override.md` or `AGENTS.md`, nested rules and their referenced sources. When asked to audit or reorganize instructions, identify contradictory rules with their scopes, keep the canonical copy and show the proposed changes. Preserve manual policy. Ask the owner to settle a contradiction only when its sources and the request leave a real choice.
+Default to read-only `doctor`. Always run the common report, then inspect the selected node
+and its prerequisites or all nodes if omitted. `install` permits additions within the requested
+scope. Show policy conflicts for manual resolution.
 
-**Rule loading.** Run `python3 ../../scripts/agent-rules-setup.py check --repo <checkout>`, resolving the script relative to this skill directory. For an authorized installation use `install`, inspect the diff and rerun `check`. Exit 0 means installed or current, 1 means check found a missing or misplaced block, and 2 means conflict or operational failure. A nonempty root override takes precedence. Read applicable rule bodies through [agent-rules](../agent-rules/SKILL.md). Codex reads updated startup instructions on a fresh session.
+Resolve `<plugin-root>` two directories above this skill's directory. Use absolute paths for the
+starting directory (`<start-dir>`) and its Git root (`<repo>`), which may differ.
 
-**Delivery readiness.** When preparing a run, inspect local Git and the selected target, the repository's CI and tracker policy, then the CLI and login for the selected host. For external Claude review, inspect `codex plugin list --json --marketplace codex-cc-triage`, the enabled plugin's skill entry and `claude --version`. A required review uses the companion's actual capabilities. For an older installation, preserve its pinned cap and state. Report any upgrade or authentication needed for that step. Keep this check free of model calls and external writes.
+## Doctor
 
-**Task resources.** Check trusted lifecycle hooks only if the workflow needs a managed preview or service. Otherwise use the repository's existing foreground teardown. See [task resources](../../references/resources.md).
+Run `python3 <plugin-root>/scripts/setup/doctor.py --repo <start-dir>`. Exit 0 can include
+unverified items (`WARN`). Exit 1 means a `MISS` or doctor could not finish. External observations default to a ten-second timeout.
+Identify which steps each missing capability blocks. Check instruction parity, test coverage and
+hook trust separately.
+
+## Plugin and companions
+
+Check `codex plugin list --json --marketplace <name>` for codex-tuner and codex-cc-triage.
+If Codex cannot load its configuration, resolve that error before diagnosing plugin availability.
+Claude review requires codex-cc-triage 0.8.0+ and an authenticated Claude CLI. Check
+`claude --version`, authentication and the review skill without calling a model. Preserve
+review state and round caps.
+
+Install or upgrade a plugin only on explicit request. Bare `install` covers repository files only.
+Set `name=codex-tuner` for `plugin` or `name=codex-cc-triage` for `companions`.
+Choose the matching marketplace command, then add the plugin.
+
+```sh
+codex plugin marketplace add "clicktronix/$name" --ref main  # missing marketplace
+codex plugin marketplace upgrade "$name"                    # existing marketplace
+codex plugin add "$name@$name"
+```
+
+Re-list plugins after changes and start a fresh session. Diagnose upgrade failures without
+deleting the installation.
+
+## Repository instructions and parity
+
+Run `python3 <plugin-root>/scripts/agent-rules-setup.py check --repo <repo>`. In install mode use
+`install`. It adds a missing block or moves an unambiguous exact match to the top, respecting a nonempty
+root `AGENTS.override.md`. Check exits 1 for a missing or misplaced block. Exit 2 means a
+conflict or failed operation. For changed blocks, show the difference from the
+[bundled text](../../assets/agent-rules/instruction.md). Leave conflicts and blocks after Markdown
+fences to the owner. Read applicable rules and linked contracts. Restart the session after edits.
+
+For missing rules or a parity audit, [compare actual Codex and Claude inputs](references/agent-entry-files.md).
+For requested cleanup use `writing-for-agents` or the [instruction audit](references/instruction-audit.md).
+Ask only about unresolved policy choices.
+
+## SDLC and documentation
+
+For `sdlc` follow [shared SDLC setup](references/sdlc.md).
+
+For `docs` run `bash <plugin-root>/scripts/spec-dir.sh --docs-pointer` from the target checkout.
+A read error, repeated key or empty value needs manual resolution. Leave linked files and
+invalid answers untouched. In install mode, only a successful empty result permits adding
+the key. Obtain the answer and append `docs: <folder|url|none>` to `.claude/rules/sdlc.local.md`,
+creating the file if needed.
+
+Read a folder's README or index, open a URL, or skip docs for `none`. A path under `docs/`
+or `wiki/` selects that root for specs. The helper preserves existing PLANS/plans spelling.
+
+## Testing and delivery
+
+Inspect the test runbook, package scripts, Makefile and CI. Report missing commands, services,
+limits or runbook. In install mode fill gaps in an existing runbook. Select checks using
+[the spec](../spec/SKILL.md).
+
+Check the authorized delivery route, host CLI and login without writing to trackers or boards.
+For previews and services inspect [lifecycle hooks](../../references/resources.md).
+
+Report each requested node as current, changed, blocked or unobserved with evidence and next steps.

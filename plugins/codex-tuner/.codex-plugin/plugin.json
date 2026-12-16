@@ -22,7 +22,7 @@
   "interface": {
     "displayName": "Codex Tuner",
     "shortDescription": "Verified Codex delivery",
-    "longDescription": "Use spec and run to carry a task through verification and its authorized delivery stage. Independently verify a feature, audit a candidate, load repository rules or configure the workflow.",
+    "longDescription": "Use spec and run to carry a task through verification and its authorized delivery stage. Verify an outcome, audit a candidate or diagnose and configure repository rules.",
     "developerName": "Clicktronix",
     "category": "Productivity",
     "capabilities": [

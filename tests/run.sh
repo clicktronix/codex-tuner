@@ -3,9 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-for script in "$ROOT"/plugins/codex-tuner/scripts/*.sh "$ROOT"/plugins/codex-tuner/hooks/*.sh "$ROOT"/tests/test_*.sh "$ROOT"/tests/companion-integration.sh; do
+while IFS= read -r -d '' script; do
   bash -n "$script"
-done
+done < <(find "$ROOT/plugins/codex-tuner/scripts" "$ROOT/plugins/codex-tuner/hooks" "$ROOT/tests" -name '*.sh' -type f -print0)
 
 for test_file in "$ROOT"/tests/test_*.sh; do
   bash "$test_file"
