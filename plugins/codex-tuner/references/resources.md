@@ -44,13 +44,14 @@ A full build, the full test suite, an e2e suite and a container start run throug
 slots. `scripts/heavy.sh` is the same file as cc-tuner's, so both plugins share one queue:
 
 ```bash
-bash <plugin-root>/scripts/heavy.sh --weight <w> --label "<repo>: <what>" -- <runner>
+bash <plugin-root>/scripts/heavy.sh --weight <w> --label "<repo>: <what>" --log <file> -- <runner>
 ```
 
 An e2e suite takes `--weight 2`; a full suite, build or container start takes the default weight 1.
 Capacity follows the machine's RAM and waiters start in arrival order, so the call may wait. Start
-it as a background job, keep working, then wait on that job for its result. The runner's output and
-exit code pass through; heavy.sh's own refusals exit 64. The helper itself waits out memory
+it as a background job, keep working, then wait on that job for its result. The exit code is the
+runner's; `--log` keeps its whole output in a file and prints the end, so a failure is read again
+without a second run. heavy.sh's own refusals exit 64. The helper itself waits out memory
 pressure, within a bound. Carry into the report every output line that starts with
 `heavy.sh: started under memory pressure`, `heavy.sh: memory pressure not measured` or
 `heavy.sh: started without a slot`: a failure in that run may be the machine, not the code. Do not
