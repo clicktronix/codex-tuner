@@ -1,12 +1,12 @@
 {
   "repository": "clicktronix/cc-tuner",
-  "commit": "f611a5f751eedd713c0611fc4bafffd1011bd583",
-  "version": "0.31.1",
+  "commit": "1ba618936a6f9223d0148a8b59725e1c2ad93ce1",
+  "version": "0.31.2",
   "shared_files": {
     "assets/agent-rules/instruction.md": "99420f85d1471a4a8838ae80813cb1d15c47dc0c4cefc0c5e67b03773fd62257",
-    "assets/sdlc/rule.template.md": "c5b9d3e553d8ef0c8d8a24f53f755fac66d312b3e6ac72afdd5dd9d0283a776f",
+    "assets/sdlc/rule.template.md": "aa2571d28d66394a167a28ee3d1d5a03dbb87dbf4aa596e15b21ad6131341ea9",
     "scripts/setup/docs-pointer.sh": "9ae73773e99504fa61e7664c5b3425f0f76de6af8f46c28352d5581ca38b6013",
-    "scripts/heavy.sh": "bc38fec89607d50b6ca29508b86515e4608c8726a07de1cfbee1c25b2a0a8f6f",
+    "scripts/heavy.sh": "73306984adec48e0c7f1d2c8be903d80898d182af4fc288454265b9bf711f539",
     "scripts/setup/sdlc-format.sh": "604c0485fb56943902ee6f252d65e160c5b9a04ac873b61b3fa7d8fff3a63d94"
   }
 }

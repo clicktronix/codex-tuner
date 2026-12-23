@@ -54,7 +54,7 @@ runner's; `--log` keeps its whole output in a file (in the task's scratch direct
 without a second run. heavy.sh's own refusals exit 64. The helper itself waits out critical
 memory pressure, and `warn` only behind another heavy check, within a bound. Carry into the report every output line that starts with
 `heavy.sh: started under memory pressure`, `heavy.sh: memory pressure not measured` or
-`heavy.sh: started without a slot`, and every `heavy.sh:` line that contains `running without a slot`: a failure in that run may be the machine, not the code. A line that starts with
+`heavy.sh: started without a slot`: a failure in that run may be the machine, not the code. A line that starts with
 `heavy.sh: memory pressure warn` needs no mention. Do not stop another task's work to free a slot.
 
 For a heavy check using a scope, `check` goes inside the slot:

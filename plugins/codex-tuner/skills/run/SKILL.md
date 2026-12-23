@@ -114,8 +114,8 @@ the original SHA before the next push.
 
 Fix confirmed issues in scope, verify and review the new candidate. If all findings are refuted or
 waived without changes, get a fresh verdict on that SHA. When rounds run out, report pending approval once
-and continue safe work. With the owner's agreement, extend the same thread using
-`review-state.sh renew "$THREAD" --by "$OWNER"`.
+and continue safe work. Ask the user how many more rounds to allow, then have the companion skill renew the same
+thread for that number.
 
 The approved SHA needs one passing `full_test` on that exact SHA, local or CI. Reuse it when it
 exists; otherwise run it. A generic green status or an earlier SHA is not that evidence. If the
