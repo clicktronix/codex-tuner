@@ -45,6 +45,8 @@ BASE="$(git -C "$REPO" rev-parse HEAD^)"
   git checkout -q main
 )
 ADVANCED="$(git -C "$REPO" rev-parse advanced)"
+# A tag that carries the target's name must not stand in for the branch.
+git -C "$REPO" tag advanced "$BASE"
 # The target as the forge's remote serves it: fetched, never read from the PR's recorded base.
 git -C "$REPO" branch base-tip "$BASE"
 REAL_GIT="$(command -v git)"
@@ -54,7 +56,7 @@ cat > "$BIN/git" <<SH
 args=("\$@"); ref="\${TEST_TARGET:-base-tip}"; fetching=""
 for i in "\${!args[@]}"; do
   if [ "\$fetching" ]; then
-    case "\${args[i]}" in origin) args[i]="$REPO" ;; main) args[i]="\$ref" ;; esac
+    case "\${args[i]}" in origin) args[i]="$REPO" ;; main) args[i]="\$ref" ;; refs/heads/main) args[i]="refs/heads/\$ref" ;; esac
   elif [ "\${args[i]}" = fetch ]; then
     fetching=1
     n=0; [ ! -f "$T/fetch-count" ] || n="\$(cat "$T/fetch-count")"; n=\$((n + 1)); echo "\$n" > "$T/fetch-count"
@@ -67,6 +69,7 @@ chmod +x "$BIN/git"
 
 cat > "$REVIEWER/scripts/review-state.sh" <<'SH'
 #!/usr/bin/env bash
+[ -z "${TEST_REVIEW_FAIL:-}" ] || exit 1
 printf 'CODEX_CC_REQUIRED_REVIEW APPROVE thread=%s head=%s tree=%s fingerprint=%064d base_sha=%s spec_path=%s\n' "$2" "$TEST_SHA" "${TEST_TREE:-$(git rev-parse HEAD^{tree})}" 0 "$TEST_BASE" "${TEST_MARKER_SPEC:-docs/spec.md}"
 SH
 chmod +x "$REVIEWER/scripts/review-state.sh"
@@ -89,7 +92,7 @@ case "$1" in
 esac
 case "$1 $2" in
   'pr view')
-    if [ -n "${TEST_PR_VIEW_ERROR:-}" ]; then printf '%s\n' "$TEST_PR_VIEW_ERROR" >&2; exit 1; fi
+    if [ -n "${TEST_PR_VIEW_ERROR:-}" ]; then printf '%b\n' "$TEST_PR_VIEW_ERROR" >&2; exit 1; fi
     count=0
     [ ! -f "$TEST_PR_VIEW_COUNT" ] || count="$(cat "$TEST_PR_VIEW_COUNT")"
     count=$((count + 1)); printf '%s\n' "$count" > "$TEST_PR_VIEW_COUNT"
@@ -98,9 +101,11 @@ case "$1 $2" in
       head=0000000000000000000000000000000000000000
     fi
     base="$TEST_BASE"
+    state="${TEST_MERGE_STATE:-CLEAN}"
+    if [ -n "${TEST_UNKNOWN_UNTIL:-}" ] && [ "$count" -gt 1 ] && [ "$count" -le "$TEST_UNKNOWN_UNTIL" ]; then state=UNKNOWN; fi
     target="${TEST_PR_BASE_REF:-main}"
     if [ "${TEST_RETARGET_AFTER_CHECK:-}" = 1 ] && [ "$count" -gt 1 ]; then target=other; fi
-    printf '{"state":"OPEN","isDraft":%s,"isCrossRepository":false,"baseRefName":"%s","baseRefOid":"%s","headRefName":"task","headRefOid":"%s","reviewDecision":"%s","mergeStateStatus":"%s"}\n' "${TEST_DRAFT:-false}" "$target" "$base" "$head" "${TEST_REVIEW_DECISION:-APPROVED}" "${TEST_MERGE_STATE:-CLEAN}"
+    printf '{"state":"OPEN","isDraft":%s,"isCrossRepository":false,"baseRefName":"%s","baseRefOid":"%s","headRefName":"task","headRefOid":"%s","reviewDecision":"%s","mergeStateStatus":"%s"}\n' "${TEST_DRAFT:-false}" "$target" "$base" "$head" "${TEST_REVIEW_DECISION:-APPROVED}" "$state"
     ;;
   'api repos/team/repo/issues/1/comments')
     sha="$TEST_SHA"
@@ -170,6 +175,7 @@ output="$(cd "$REPO" && PATH="$BIN:$PATH" TEST_SHA="$SHA" TEST_BASE="$BASE" \
   TEST_PR_VIEW_COUNT="$T/pr-view-count" TEST_REVIEWER="$REVIEWER" \
   "$MERGE" 1 squash "$SHA" task-review "$BASE" docs/spec.md)"
 [ "$output" = merged ] || { echo "FAIL checked merge did not use the atomic head pin" >&2; exit 1; }
+[ -z "$(ls "$T" | grep '^codex-tuner-merge\.')" ] || { echo "FAIL the merge left its temporary file behind" >&2; exit 1; }
 
 if TEST_NO_CHECKS=1 run_merge 2>"$T/error"; then
   echo "FAIL absent required CI passed" >&2
@@ -302,16 +308,26 @@ if TEST_TARGET=advanced run_merge 2>"$T/error"; then
 fi
 grep -q 'does not include it' "$T/error"
 # gh's own reason for a failed read reaches the user, not a guess about forks.
-if TEST_PR_VIEW_ERROR='Unknown JSON field: "reviewDecision"' run_merge 2>"$T/error"; then
+if TEST_PR_VIEW_ERROR='Unknown JSON field: "reviewDecision"\nAvailable fields:\n  url' run_merge 2>"$T/error"; then
   echo "FAIL a failed pull request read passed" >&2; exit 1
 fi
-grep -q 'Unknown JSON field: "reviewDecision"' "$T/error"
+grep -q 'cannot resolve pull request .1.: Unknown JSON field: "reviewDecision"$' "$T/error"
 # GitHub's own verdict on mergeability is shown, and a preflight does not call a blocked PR mergeable.
 printf '%s' "$(run_merge)" | grep -q 'reviewDecision=APPROVED mergeStateStatus=CLEAN'
 if TEST_REVIEW_DECISION=REVIEW_REQUIRED TEST_MERGE_STATE=BLOCKED run_merge 2>"$T/error"; then
   echo "FAIL a blocked PR passed the preflight" >&2; exit 1
 fi
 grep -q 'BLOCKED' "$T/error"; grep -q 'REVIEW_REQUIRED' "$T/error"
+grep -q 'merge-queue' "$T/error" || { echo "FAIL the BLOCKED message ignores merge queues" >&2; exit 1; }
+# GitHub computes mergeability on demand: UNKNOWN is read again, and never reported as mergeable.
+TEST_UNKNOWN_UNTIL=2 run_merge >/dev/null || { echo "FAIL a state that settled on the second read was refused" >&2; exit 1; }
+if TEST_UNKNOWN_UNTIL=9 run_merge 2>"$T/error"; then
+  echo "FAIL an uncomputed merge state passed the preflight" >&2; exit 1
+fi
+grep -q 'has not computed mergeability' "$T/error"
+# A review checker that fails without output leaves no dangling reason.
+if TEST_REVIEW_FAIL=1 run_merge 2>"$T/error"; then echo "FAIL a failed review check passed" >&2; exit 1; fi
+grep -q "did not approve thread 'task-review'$" "$T/error"
 output="$(cd "$REPO" && PATH="$BIN:$PATH" TEST_SHA="$SHA" TEST_BASE="$BASE" TEST_MERGE_STATE=BLOCKED \
   TEST_PR_VIEW_COUNT="$T/pr-view-count" TEST_REVIEWER="$REVIEWER" \
   "$MERGE" 1 squash "$SHA" task-review "$BASE" docs/spec.md)"
@@ -433,7 +449,7 @@ grep -q 'still a draft' "$T/error"
 # candidate — this is the path the old equality check made impossible. Last, because it moves HEAD.
 (
   cd "$REPO"
-  git merge -q --no-edit advanced
+  git merge -q --no-edit refs/heads/advanced
 )
 INTEGRATED="$(git -C "$REPO" rev-parse HEAD)"
 output="$(TEST_CAND="$INTEGRATED" TEST_TARGET=advanced run_merge)"

@@ -71,8 +71,9 @@ pr() { "$GH" pr "$@" --repo "$REPO"; }
 api() { "$GH" api "$@" --hostname "$FORGE"; }
 ERR="$(mktemp "${TMPDIR:-/tmp}/codex-tuner-merge.XXXXXX")" || die "cannot create a temporary file"
 trap 'rm -f "$ERR"' EXIT
+reason() { grep -m1 . "$ERR"; }
 PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid 2>"$ERR")" \
-  || die "cannot resolve pull request '$PR': $(tail -n 1 "$ERR")"
+  || die "cannot resolve pull request '$PR': $(reason)"
 jq -e '.state == "OPEN" and .isCrossRepository == false' <<< "$PRJSON" >/dev/null \
   || die "expected an open PR in the delivery project"
 jq -e '.isDraft == false' <<< "$PRJSON" >/dev/null || die "the PR is still a draft"
@@ -90,9 +91,9 @@ git -C "$ROOT" merge-base --is-ancestor "$BASE" "$SHA" 2>/dev/null \
   || die "reviewed base $BASE is not an ancestor of candidate $SHA"
 # The PR's baseRefOid is the base GitHub recorded, not the target's tip, so the tip is fetched.
 target_tip() {
-  git -C "$ROOT" fetch -q "$REMOTE" "$BASE_REF" 2>"$ERR" \
+  git -C "$ROOT" fetch -q "$REMOTE" "refs/heads/$BASE_REF" 2>"$ERR" \
     && git -C "$ROOT" rev-parse FETCH_HEAD^{commit} 2>"$ERR" \
-    || die "cannot fetch the target $BASE_REF from $REMOTE: $(tail -n 1 "$ERR")"
+    || die "cannot fetch the target $BASE_REF from $REMOTE: $(reason)"
 }
 check_target() {
   local tip
@@ -182,7 +183,7 @@ else
 fi
 
 CURRENT_PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,headRefOid,baseRefName,headRefName,reviewDecision,mergeStateStatus 2>"$ERR")" \
-  || die "cannot re-read pull request '$PR' after CI: $(tail -n 1 "$ERR")"
+  || die "cannot re-read pull request '$PR' after CI: $(reason)"
 jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
   .headRefOid == $head and .baseRefName == $target
   and .headRefName == $branch
@@ -196,13 +197,24 @@ if [ "${REVIEW:-claude}" = claude ]; then
 fi
 
 if [ -n "$CHECK_ONLY" ]; then
-  DECISION="$(jq -r '"reviewDecision=\(.reviewDecision // "none") mergeStateStatus=\(.mergeStateStatus // "unknown")"' <<< "$CURRENT_PRJSON")"
-  jq -e '.mergeStateStatus != "BLOCKED"' <<< "$CURRENT_PRJSON" >/dev/null \
-    || die "GitHub reports $PR as blocked ($DECISION): a required approval or check is missing"
+  # GitHub computes mergeability on demand and first answers UNKNOWN.
+  STATE="$CURRENT_PRJSON"
+  for _ in 1 2 3; do
+    jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null && break
+    sleep 1
+    STATE="$(pr view "$PR" --json reviewDecision,mergeStateStatus 2>"$ERR")" \
+      || die "cannot re-read pull request '$PR': $(reason)"
+  done
+  DECISION="$(jq -r '"reviewDecision=\(.reviewDecision // "none") mergeStateStatus=\(.mergeStateStatus // "unknown")"' <<< "$STATE")"
+  jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null \
+    || die "GitHub has not computed mergeability for $PR yet ($DECISION); retry"
+  jq -e '.mergeStateStatus != "BLOCKED"' <<< "$STATE" >/dev/null \
+    || die "GitHub reports $PR as BLOCKED ($DECISION): an approval, a check or another branch rule is missing; a merge-queue branch can read BLOCKED too"
   printf 'GitHub: %s\n' "$DECISION"
   printf 'would merge %s (--%s) at %s: required review, public verdict, CI (--ci %s), base, and head are current\n' \
     "$PR" "$STRATEGY" "$SHA" "$CI_MODE"
   exit 0
 fi
 
+rm -f "$ERR"
 exec "$GH" pr merge "$PR" --"$STRATEGY" --match-head-commit "$SHA" --repo "$REPO"
