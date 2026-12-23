@@ -40,19 +40,19 @@ Before reusing a branch or checkout, inspect `git worktree list --porcelain`, it
 
 ## Heavy checks
 
-A full build, the full test suite, an e2e suite and a container start run through the machine's
-slots. `scripts/heavy.sh` is the same file as cc-tuner's, so both plugins share one queue:
+A full build, the full test suite, an e2e suite, a container start and a whole-project type check or
+lint that takes longer than seconds run through the machine's slots. `scripts/heavy.sh` is the same file as cc-tuner's, so both plugins share one queue:
 
 ```bash
 bash <plugin-root>/scripts/heavy.sh --weight <w> --label "<repo>: <what>" --log <file> -- <runner>
 ```
 
-An e2e suite takes `--weight 2`; a full suite, build or container start takes the default weight 1.
+An e2e suite takes `--weight 2`; any other takes the default weight 1.
 Capacity follows the machine's RAM and waiters start in arrival order, so the call may wait. Start
 it as a background job, keep working, then wait on that job for its result. The exit code is the
-runner's; `--log` keeps its whole output in a file and prints the end, so a failure is read again
-without a second run. heavy.sh's own refusals exit 64. The helper itself waits out memory
-pressure, within a bound. Carry into the report every output line that starts with
+runner's; `--log` keeps its whole output in a file (in the task's scratch directory, outside the checkout) and prints the end, so a failure is read again
+without a second run. heavy.sh's own refusals exit 64. The helper itself waits out critical
+memory pressure, and `warn` only behind another heavy check, within a bound. Carry into the report every output line that starts with
 `heavy.sh: started under memory pressure`, `heavy.sh: memory pressure not measured` or
 `heavy.sh: started without a slot`: a failure in that run may be the machine, not the code. Do not
 stop another task's work to free a slot.
