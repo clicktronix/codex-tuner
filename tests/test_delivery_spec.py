@@ -55,6 +55,19 @@ class ReadSpecTest(unittest.TestCase):
         self.refused(GOOD.replace("squash", "ff"), "ff needs host: local")
         self.refused(GOOD.replace("host: github\n", "").replace("squash", "ff"), "ff needs host: local")
 
+    def test_a_local_merge_contract_is_complete_before_review(self):
+        local = "target: main\nbranch: task\nhost: local\ndelivery: merge\nreview: local\nmerge: ff\nci: none:offline\n"
+        self.read(local)
+        self.refused(local.replace("review: local\n", ""), "local merge needs review")
+        self.refused(local.replace("merge: ff\n", ""), "local merge needs merge: ff")
+        self.refused(local.replace("merge: ff", "merge: squash"), "local merge needs merge: ff")
+        self.refused(local.replace("ci: none:offline", "ci: required"), "local merge needs ci: none")
+        self.read(local.replace("delivery: merge", "delivery: local").replace("merge: ff\n", ""))
+
+    def test_a_space_after_the_ci_colon_is_still_a_reason(self):
+        self.assertEqual(self.read(GOOD.replace("ci: required", "ci: none: offline machine"))["ci"], "none: offline machine")
+        self.refused(GOOD.replace("ci: required", "ci: none:   "), "invalid ci")
+
     def test_a_contract_without_its_task_branch_is_refused(self):
         self.refused(GOOD.replace("branch: task\n", ""), "branch")
 

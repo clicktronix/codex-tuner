@@ -44,12 +44,20 @@ def read_spec(sha, name):
                          ('merge', ('squash', 'merge', 'ff'))]:
         if key in fields and fields[key] not in allowed:
             raise ValueError(f'invalid {key} in spec')
-    if 'ci' in fields and not re.fullmatch(r'required|any|none:\S.*', fields['ci']):
+    if 'ci' in fields and not re.fullmatch(r'required|any|none:\s*\S.*', fields['ci']):
         raise ValueError('invalid ci in spec: required, any or none:<reason>')
     if fields.get('merge') == 'ff' and fields.get('host') != 'local':
         raise ValueError('merge: ff needs host: local')
     if not fields.get('branch'):
         raise ValueError('spec must name the task branch')
+    if fields.get('host') == 'local' and fields.get('delivery') == 'merge':
+        # What the local gate requires, so an approved contract does not fail there.
+        if 'review' not in fields:
+            raise ValueError('local merge needs review: claude or local')
+        if fields.get('merge') != 'ff':
+            raise ValueError('local merge needs merge: ff')
+        if not fields.get('ci', '').startswith('none:'):
+            raise ValueError('local merge needs ci: none:<reason>')
     return fields
 
 

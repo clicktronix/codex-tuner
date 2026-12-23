@@ -25,6 +25,10 @@ merge: ff
 delivery: merge
 ci: none:local fixture
 EOF
+for variant in nomerge nodelivery; do
+  { printf '## Delivery\nbranch: task\ntarget: main\nhost: local\nreview: local\nci: none:local fixture\n'
+    [ "$variant" = nomerge ] && printf 'delivery: local\n' || printf 'merge: ff\n'; } > "$variant.md"
+done
 cat > "$spec" <<'EOF'
 ## Delivery
 branch: task
@@ -35,7 +39,7 @@ delivery: merge
 review: local
 ci: none:local fixture
 EOF
-git add -- "$spec" norev.md
+git add -- "$spec" norev.md nomerge.md nodelivery.md
 git commit -qm candidate
 sha="$(git rev-parse HEAD)"
 gate() { python3 "$GATE" "$@" "$sha" local "$base" "$spec"; }
@@ -44,6 +48,10 @@ if gate --check-only 2>"$TMP/error"; then exit 1; fi
 grep -q 'no codex-tuner notes' "$TMP/error"
 if python3 "$GATE" --check-only "$sha" local "$base" norev.md 2>"$TMP/error"; then exit 1; fi
 grep -q 'needs review' "$TMP/error"
+if python3 "$GATE" --check-only "$sha" local "$base" nomerge.md 2>"$TMP/error"; then exit 1; fi
+grep -q 'local delivery needs host: local, merge: ff' "$TMP/error"
+if python3 "$GATE" --check-only "$sha" local "$base" nodelivery.md 2>"$TMP/error"; then exit 1; fi
+grep -q 'invalid local delivery scope' "$TMP/error"
 git -C "$TMP/repo-$format" commit --allow-empty -qm advance
 if gate --check-only 2>"$TMP/error"; then echo "FAIL advanced target passed"; exit 1; fi
 grep -q 'the target advanced' "$TMP/error"
