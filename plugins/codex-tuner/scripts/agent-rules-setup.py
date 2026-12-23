@@ -12,8 +12,8 @@ BEGIN = "<!-- agent-rules:begin -->"
 END = "<!-- agent-rules:end -->"
 
 
-def read_instruction(target):
-    if target.is_symlink():
+def read_instruction(target, follow=False):
+    if target.is_symlink() and not (follow and target.is_file()):
         raise ValueError(
             f"instruction file is a symlink: {target}; inspect its owner before editing; nothing written"
         )
@@ -91,11 +91,12 @@ def main():
             f"nothing written\nGit: {exc.stderr.strip()}"
         ) from exc
     target = repo / "AGENTS.override.md"
-    current = read_instruction(target)
+    follow = args.mode == "check"  # Reading through a link is safe; writing through it is not.
+    current = read_instruction(target, follow)
     # Codex skips empty overrides. Populating one would hide the owner's AGENTS.md.
     if not current:
         target = repo / "AGENTS.md"
-        current = read_instruction(target)
+        current = read_instruction(target, follow)
     block = (
         Path(__file__).resolve().parent.parent / "assets/agent-rules/instruction.md"
     ).read_text()

@@ -184,6 +184,22 @@ class SetupTests(unittest.TestCase):
                     self.run_setup(mode, code=2)
                     self.assertEqual(self.target.read_text(), text)
 
+    def test_check_reads_through_a_symlink_but_install_does_not_write_through_it(self):
+        owner = self.repo / "CLAUDE.md"
+        self.target.write_text("x")
+        self.run_setup()
+        owner.write_text(self.target.read_text())
+        self.target.unlink()
+        self.target.symlink_to("CLAUDE.md")
+        self.assertIn("rule-loading instruction present", self.run_setup("check"))
+        owner.write_text("# Owner\n")
+        self.assertIn("MISSING", self.run_setup("check", code=1))
+        self.run_setup("install", code=2)
+        self.assertEqual(owner.read_text(), "# Owner\n")
+        self.target.unlink()
+        self.target.symlink_to("missing.md")
+        self.run_setup("check", code=2)
+
     def test_symlink_is_not_followed_for_writes(self):
         external = Path(self.tmp.name) / "owner.md"
         external.write_text("Owner")
