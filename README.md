@@ -15,8 +15,8 @@ Choose `--local-only` to keep work local or `--auto` to run unattended within th
 [agreed scope](plugins/codex-tuner/skills/run/SKILL.md#delivery-scope). Merge requires explicit
 permission for this task. Codex uses its native plan and starts a goal only on request.
 
-Executors run focused checks. The lead agent runs `full_test` before review and again after approval
-unless CI ran that command successfully on the approved commit. See [test cadence](plugins/codex-tuner/skills/run/SKILL.md#2-implement-and-prove),
+Units run focused checks. The orchestrator runs `full_test` on the candidate before the first review
+round, and on the approved commit unless a local or CI run already passed on that commit. See [test cadence](plugins/codex-tuner/skills/run/SKILL.md#2-implement-and-prove),
 [delivery routes](plugins/codex-tuner/skills/run/references/delivery.md) and
 [task resources](plugins/codex-tuner/references/resources.md). Heavy checks share a queue with cc-tuner.
 

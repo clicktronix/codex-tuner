@@ -62,10 +62,12 @@ auto_ready: yes|no
 rollout: <prerequisite and command to confirm it, or none>
 ```
 
-Choose commands from the runbook and CI. The lead agent and reviewer assess coverage. Default to
+Choose commands from the runbook and CI. The orchestrator and reviewer assess coverage. Default to
 `per-candidate` and use `per-batch` when each integrated batch needs a full check.
 
-Set `delivery` to the last [authorized action](../run/SKILL.md#delivery-scope).
+Set `delivery` to the furthest [stage](../run/SKILL.md#delivery-scope) this task may reach; a merge
+still needs the user's explicit permission. The gates read `delivery` and `host` from the reviewed
+commit: settle them before review, because changing either makes a new candidate.
 Use `host: pending` for unresolved or unsupported destinations. For a local fast-forward,
 follow the [local Git requirements](../run/references/delivery.md#local-git-target).
 Record `review: local` only by explicit agreement, including any waiver of external review.

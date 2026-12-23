@@ -53,8 +53,7 @@ class Contracts(unittest.TestCase):
             self.assertIn(token, run)
             self.assertIn(token, spec)
         self.assertIn(
-            'After approval, run `full_test` on the approved SHA unless a passing CI job '
-            'on that exact SHA ran that full command.',
+            'The approved SHA needs one passing `full_test` on that exact SHA, local or CI.',
             ' '.join(run.split()),
         )
 

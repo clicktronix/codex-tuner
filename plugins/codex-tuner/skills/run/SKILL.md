@@ -36,6 +36,8 @@ It grants no additional permissions. If both flags appear, follow `--local-only`
 A PR request includes its branch push and ordinary evidence comments. Deployment, publishing a
 release, migrations, force-pushes and destructive operations each need separate authorization.
 For `auto_ready: no`, resolve prerequisites and recheck readiness before the affected step.
+An unresolved `[eyes]` criterion makes `auto_ready` `no`, also in a spec that says `yes`: `--auto` does not
+mark the PR/MR ready or merge until the human step or a dated owner waiver is recorded.
 Continue local work while authentication, remote access, permissions or human checks are pending.
 Ask once at the point of need unless the user reserved the action.
 
@@ -47,14 +49,15 @@ including failure cases.
 
 When delegation is authorized, run independent units with disjoint ownership in parallel.
 Handle a lone unit yourself unless isolation helps, for example with large debugging logs.
-Executors run `target_test`. The lead agent integrates their work, runs full suites and starts containers.
+Units run `target_test`. The orchestrator integrates their work, runs full suites and starts containers.
 
 Follow [task resources](../../references/resources.md) for previews, containers and heavy checks.
 Use `<plugin-root>/scripts/heavy.sh` with the [documented weights](../../references/resources.md#heavy-checks).
 Wait for the original job and inspect its result.
 
-With `full_test_cadence: per-candidate` (default), run `full_test` once on the assembled candidate
-before review. With `per-batch`, also run it after each integrated batch. Record the command,
+With `full_test_cadence: per-candidate` (default), run `full_test` on the candidate that enters the
+first review round and run focused checks between rounds. With `per-batch`, also run `full_test` after
+each integrated batch. Record the command,
 candidate and result. Include required e2e checks. No Codex Tuner hook enforces this schedule.
 
 ## 3. Verify the actual candidate
@@ -72,8 +75,10 @@ recheck affected criteria.
 ## 4. Review proportionally
 
 Review the full task diff against the agreed outcome and repository standards. Use
-[deep-review](../deep-review/SKILL.md) for sensitive changes, large production diffs or
-cross-service work. Otherwise follow the repository's review process. If a reviewer is
+[deep-review](../deep-review/SKILL.md) when the diff has at least 15 production files or 500 production
+lines, spans several repositories or services, or touches authentication, secrets, migrations,
+destructive data operations, public APIs, persisted schemas, billing, or CI and deployment.
+Otherwise follow the repository's review process. If a reviewer is
 unavailable, review locally and keep required approval pending. Validate findings against
 the source and consumers. Retain evidence for refuted findings.
 
@@ -112,12 +117,13 @@ waived without changes, get a fresh verdict on that SHA. When rounds run out, re
 and continue safe work. With the owner's agreement, extend the same thread using
 `review-state.sh renew "$THREAD" --by "$OWNER"`.
 
-After approval, run `full_test` on the approved SHA unless a passing CI job on that exact SHA
-ran that full command. A generic green status or an earlier SHA is not that evidence. If the check
-fails, fix the defect, refresh affected evidence and review the new candidate.
+The approved SHA needs one passing `full_test` on that exact SHA, local or CI. Reuse it when it
+exists; otherwise run it. A generic green status or an earlier SHA is not that evidence. If the
+check fails, fix the defect, refresh affected evidence and review the new candidate.
 
 Synchronize the target before publication and merge. If it advanced, integrate it, refresh affected
-evidence and review the integration in a normal round. Follow the selected route to its authorized limit.
+evidence and review the integration in a normal round. Integrate an advanced target once, after the approval,
+not between rounds. Follow the selected route to its authorized limit.
 
 For coupled repositories, verify combined acceptance from the primary spec. Check all routes before
 the first merge and confirm rollout prerequisites with their recorded commands. Report landed and

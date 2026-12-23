@@ -61,4 +61,4 @@ calling visual acceptance complete. For motion, inspect playback and transitions
 Record visual observations separately from technical checks in the same acceptance record. Build,
 accessibility checks and image snapshots prove their measured properties; they do not decide
 composition, readability or fidelity to a reference. An unresolved human-only judgement keeps the
-spec's existing `[eyes]` status and unattended-delivery restriction.
+spec's existing `[eyes]` status and the [`--auto` stop](../skills/run/SKILL.md#delivery-scope).
