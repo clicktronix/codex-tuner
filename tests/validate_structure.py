@@ -419,7 +419,7 @@ def validate(root: Path) -> list[str]:
         "run": True,
         "deep-review": True,
         "verify": True,
-        "setup": True,
+        "setup": False,
     }
     actual_skills = {
         path.name
