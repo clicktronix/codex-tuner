@@ -46,10 +46,10 @@ deleting the installation.
 ## Repository instructions and parity
 
 Run `python3 <plugin-root>/scripts/agent-rules-setup.py check --repo <repo>`. In install mode use
-`install`. It adds a missing block or moves an unambiguous exact match to the top, respecting a nonempty
-root `AGENTS.override.md`. Check exits 1 for a missing or misplaced block. Exit 2 means a
-conflict or failed operation. For changed blocks, show the difference from the
-[bundled text](../../assets/agent-rules/instruction.md). Leave conflicts and blocks after Markdown
+`install`. It adds a missing block, moves a block to the top and replaces one that differs from the
+[bundled text](../../assets/agent-rules/instruction.md), respecting a nonempty
+root `AGENTS.override.md`. Check exits 1 for a missing, misplaced or outdated block. Exit 2 means a
+conflict or failed operation. Show the difference before replacing. Leave conflicts and blocks after Markdown
 fences to the owner. Read applicable rules and linked contracts. Restart the session after edits.
 
 For missing rules or a parity audit, [compare actual Codex and Claude inputs](references/agent-entry-files.md).

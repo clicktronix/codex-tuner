@@ -32,29 +32,34 @@ def read_instruction(target):
 
 
 def proposed(current, block):
+    """Return (text the file should hold, state): missing, late, outdated or current.
+
+    The text between the markers is managed: one that differs from the bundled text is an earlier
+    release's, and is replaced. Several blocks, reversed markers, or a block that is not a whole
+    line or follows a Markdown fence (it could be an example) are left to the owner.
+    """
     if BEGIN not in current and END not in current:
-        return block + ("\n" + current if current else "")
+        return block + ("\n" + current if current else ""), "missing"
     if current.count(BEGIN) != 1 or current.count(END) != 1:
         raise ValueError("ambiguous agent-rules markers; nothing written")
     start = current.index(BEGIN)
     stop = current.index(END) + len(END)
-    # A matching block after a Markdown fence could be an example. Leave it
-    # for manual inspection instead of interpreting the surrounding Markdown.
     if (
-        current[start:stop] != block.rstrip("\n")
+        stop < start
         or (start and current[start - 1] != "\n")
         or current[stop : stop + 1] not in ("", "\n")
         or any(fence in current[:start] for fence in ("```", "~~~"))
     ):
         raise ValueError("conflicting or ambiguous agent-rules block; review manually; nothing written")
+    outdated = current[start:stop] != block.rstrip("\n")
     if start == 0:
-        return current
+        return block.rstrip("\n") + current[stop:], "outdated" if outdated else "current"
     # Consume the newline that terminated the block's last line, mirroring the
     # separator this function adds when it inserts one. Without it, moving the
     # block leaves the separators on both of its former sides adjacent.
     if current[stop : stop + 1] == "\n":
         stop += 1
-    return block + "\n" + current[:start] + current[stop:]
+    return block + "\n" + current[:start] + current[stop:], "outdated" if outdated else "late"
 
 
 def main():
@@ -96,10 +101,7 @@ def main():
     ).read_text()
     if not block.startswith(BEGIN) or not block.rstrip().endswith(END):
         raise ValueError("invalid bundled instruction; nothing written")
-    result = proposed(current, block)
-    # proposed() has already refused a differing or ambiguous block, so a marker
-    # surviving here means the instruction is present verbatim.
-    present = BEGIN in current
+    result, state = proposed(current, block)
     if len(result.encode("utf-8")) > 32768:
         print(
             "WARN root instructions exceed Codex default 32 KiB; verify your configured budget"
@@ -120,18 +122,19 @@ def main():
         ),
         end="",
     )
-    # "The file needs an edit" is not one state. A block that is present but not
-    # first needs a move, and reporting that as MISSING sends the operator
-    # looking for text that is already there.
+    # "The file needs an edit" is not one state: reporting a late or an older
+    # block as MISSING sends the operator looking for text that is already there.
     if args.mode == "check":
-        if present:
-            print(
-                "PRESENT BUT NOT FIRST: the rule-loading instruction is installed lower "
+        print(
+            {
+                "missing": "MISSING rule-loading instruction; check wrote nothing",
+                "late": "PRESENT BUT NOT FIRST: the rule-loading instruction is installed lower "
                 "in the file, where the instruction budget can truncate it; "
-                "install moves it to the top; check wrote nothing"
-            )
-        else:
-            print("MISSING rule-loading instruction; check wrote nothing")
+                "install moves it to the top; check wrote nothing",
+                "outdated": "OUTDATED rule-loading instruction: the installed block differs from "
+                "this plugin version's; install replaces it; check wrote nothing",
+            }[state]
+        )
         return 1
     # Keep bytes outside the block, permissions, and an intervening user's edit intact.
     temp_name = None
@@ -154,10 +157,8 @@ def main():
     finally:
         if temp_name and Path(temp_name).exists():
             Path(temp_name).unlink()
-    print(
-        f"{'MOVED' if present else 'INSTALLED'} {target}; "
-        "start a fresh Codex session to load startup instructions"
-    )
+    done = {"missing": "INSTALLED", "late": "MOVED", "outdated": "UPDATED"}[state]
+    print(f"{done} {target}; start a fresh Codex session to load startup instructions")
     return 0
 
 

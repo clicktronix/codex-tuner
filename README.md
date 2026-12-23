@@ -23,7 +23,7 @@ unless CI ran that command successfully on the approved commit. See [test cadenc
 ## Repository setup
 
 - `setup install agent-rules` puts rule-loading instructions first in the root `AGENTS.md` or its
-  nonempty `AGENTS.override.md`. It preserves owner text and refuses ambiguous or modified blocks and symlinks.
+  nonempty `AGENTS.override.md`. It preserves owner text, replaces a block from an earlier release and refuses ambiguous blocks and symlinks.
   Start a fresh session to load the instructions.
 - `setup install sdlc` creates missing `.claude/rules/sdlc.md` and `sdlc.local.md` files shared with
   cc-tuner. Formatting alone is accepted. Review content differences manually.

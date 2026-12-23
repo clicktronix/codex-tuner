@@ -184,7 +184,7 @@ class Doctor:
                 sys.executable, str(PLUGIN / 'scripts' / script), 'check', '--repo', str(self.repo)
             )
             message = out.strip().splitlines()[-1] if out.strip() else 'could not inspect'
-            if rc == 1 and message.startswith('MISSING'):
+            if rc == 1 and message.startswith(('MISSING', 'OUTDATED')):
                 message += f' — $codex-tuner:setup install {node}'
             self.row('ok' if rc == 0 else 'WARN' if rc == 1 else 'MISS', f'{node}: {message}')
         rc, out, error = self.run('bash', str(PLUGIN / 'scripts/spec-dir.sh'), '--docs-pointer')

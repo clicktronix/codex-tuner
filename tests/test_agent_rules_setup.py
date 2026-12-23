@@ -69,6 +69,23 @@ class SetupTests(unittest.TestCase):
         self.target.write_text(prose)
         self.assertIn("MISSING", self.run_setup("check", code=1))
 
+    def test_block_of_an_earlier_release_is_outdated_and_replaced(self):
+        self.run_setup()
+        block = self.target.read_text()
+        old = block.replace("Repository rule loading", "Earlier release wording")
+        self.assertNotEqual(old, block)
+        prose = "# Owner\n\nKeep this instruction.\n"
+        for before, after in ((old + prose, block + prose), (prose + old, block + "\n" + prose)):
+            with self.subTest(before=before):
+                self.target.write_text(before)
+                output = self.run_setup("check", code=1)
+                self.assertIn("OUTDATED", output)
+                self.assertNotIn("MISSING", output)
+                self.assertEqual(self.target.read_text(), before)
+                self.assertIn("UPDATED", self.run_setup())
+                self.assertEqual(self.target.read_text(), after)
+                self.run_setup("check")
+
     def test_moved_block_lands_exactly_where_a_fresh_install_puts_it(self):
         self.run_setup()
         block = self.target.read_text()
@@ -147,12 +164,13 @@ class SetupTests(unittest.TestCase):
         self.run_setup()
         block = self.target.read_text()
         for text in (
-            block.replace("Repository rule loading", "Owner policy"),
             block + block,
             "Treat `<!-- agent-rules:begin -->` and `<!-- agent-rules:end -->` as reserved.\n",
             "<!-- agent-rules:end --><!-- agent-rules:begin -->\nOwner prose\n",
             "```markdown\n" + block + "```\n",
             "~~~\n" + block + "~~~\n",
+            "```markdown\n" + block.replace("Repository rule loading", "Old") + "```\n",
+            "Inline " + block.replace("Repository rule loading", "Old"),
             "Inline " + block,
             block.rstrip() + " inside prose",
             "<!-- agent-rules:begin -->",
