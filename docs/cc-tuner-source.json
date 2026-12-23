@@ -1,6 +1,6 @@
 {
   "repository": "clicktronix/cc-tuner",
-  "commit": "9144582e10b091439c94294ecd014709ca68b49c",
+  "commit": "b0bc277d58182581771b5189368c907d4396c0d3",
   "version": "0.31.2",
   "shared_files": {
     "assets/agent-rules/instruction.md": "99420f85d1471a4a8838ae80813cb1d15c47dc0c4cefc0c5e67b03773fd62257",
