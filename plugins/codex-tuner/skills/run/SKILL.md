@@ -7,6 +7,7 @@ description: Implement or resume a task, verify and review it, then deliver as a
 
 Use `[--auto | --local-only] <spec | task>`. Resume from the spec, branch, PR/MR and review
 thread. If already merged, reconcile the result. For planning or review alone, return that deliverable.
+`<plugin-root>` is two directories above this skill's directory.
 
 ## 1. Establish the contract
 
@@ -35,9 +36,8 @@ It grants no additional permissions. If both flags appear, follow `--local-only`
 
 A PR request includes its branch push and ordinary evidence comments. Deployment, publishing a
 release, migrations, force-pushes and destructive operations each need separate authorization.
-For `auto_ready: no`, resolve prerequisites and recheck readiness before the affected step.
-An unresolved `[eyes]` criterion makes `auto_ready` `no`, also in a spec that says `yes`: `--auto` does not
-mark the PR/MR ready or merge until the human step or a dated owner waiver is recorded.
+With an unresolved `[eyes]` criterion, `--auto` does not mark the PR/MR ready or merge until the human step
+or a dated owner waiver is recorded in the verification record. Do not edit the reviewed spec for it.
 Continue local work while authentication, remote access, permissions or human checks are pending.
 Ask once at the point of need unless the user reserved the action.
 
@@ -57,15 +57,15 @@ Wait for the original job and inspect its result.
 
 With `full_test_cadence: per-candidate` (default), run `full_test` on the candidate that enters the
 first review round and run focused checks between rounds. With `per-batch`, also run `full_test` after
-each integrated batch. Record the command,
-candidate and result. Include required e2e checks. No Codex Tuner hook enforces this schedule.
+each integrated batch. Record the command, candidate and result. Include required e2e checks.
 
 ## 3. Verify the actual candidate
 
 Read the full diff, including staged, unstaged, untracked and generated files. Finalize the spec
 path before review. When permitted, stage intended paths, inspect the staged diff and commit on
 the task branch. Record the base, full HEAD and tree for a clean commit. Offline, use the known
-base and mark target synchronization pending.
+base and mark target synchronization pending. Before the first round run
+`python3 <plugin-root>/scripts/delivery_spec.py <SHA> <spec>`; it must print the delivery fields.
 
 Run [verify](../verify/SKILL.md) on that commit or the actual worktree. Supply the spec, base,
 checkout, prior checks and a private evidence file outside the checkout. Read the record,
@@ -78,7 +78,7 @@ Review the full task diff against the agreed outcome and repository standards. U
 [deep-review](../deep-review/SKILL.md) when the diff has at least 15 production files or 500 production
 lines, spans several repositories or services, or touches authentication, secrets, migrations,
 destructive data operations, public APIs, persisted schemas, billing, or CI and deployment.
-Otherwise follow the repository's review process. If a reviewer is
+Deep-review adds to the review in step 5 and does not replace it. If a reviewer is
 unavailable, review locally and keep required approval pending. Validate findings against
 the source and consumers. Retain evidence for refuted findings.
 
@@ -89,15 +89,15 @@ Keep authorized review of a local commit private when publication is reserved.
 ## 5. Review rounds and delivery
 
 Follow the spec's `review` mode. `claude` uses the authorized read-only companion.
-`local` requires the owner's decision on this commit. If `review` is missing, GitHub defaults
-to `claude`. Specify the mode before a local Git merge.
+`local` requires the owner's decision on this commit. If `review` is missing, hosted routes use
+`claude`. A local Git merge must name it.
 
 For Claude review, keep the thread, literal initial base and tracked spec fixed. Pass the evidence
 file and gaps with the request. Omit `--cap` to use the saved round limit, or the companion's
 default on a new thread. Pass a smaller limit when agreed.
 
 ```text
-$codex-cc-triage:claude-review --required --base <base-sha> --spec "<spec-path>" --thread <thread> Review the complete candidate and its acceptance evidence.
+$codex-cc-triage:claude-review --required --base <base-sha> --spec "<spec-path>" --thread <thread> Review the complete candidate and its acceptance evidence. Evidence: <file>. Gaps: <list or none>.
 ```
 
 Finish each round before editing, committing or pushing fixes. Record Claude rounds with the
@@ -105,7 +105,7 @@ companion. Save each completed verdict in a private file (the receipt). Use a un
 per round and keep it on retry. An incomplete round has no publishable verdict.
 
 - For Claude approval, save the output of `<plugin-root>/scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"`.
-- For confirmed blockers, including the last round, save `codex-tuner-verdict: REQUEST_CHANGES <full SHA>`.
+- For a round that requests changes, including the last one, save `codex-tuner-verdict: REQUEST_CHANGES <full SHA>`.
 - For local review, use the same format with the owner's `APPROVE` or `REQUEST_CHANGES` decision.
 
 Read [delivery routes](references/delivery.md) before the first remote write. Publish the verdict
@@ -121,9 +121,9 @@ The approved SHA needs one passing `full_test` on that exact SHA, local or CI. R
 exists; otherwise run it. A generic green status or an earlier SHA is not that evidence. If the
 check fails, fix the defect, refresh affected evidence and review the new candidate.
 
-Synchronize the target before publication and merge. If it advanced, integrate it, refresh affected
-evidence and review the integration in a normal round. Integrate an advanced target once, after the approval,
-not between rounds. Follow the selected route to its authorized limit.
+Integrate the target before opening the PR/MR and again after approval if it advanced, not between rounds.
+Refresh affected evidence, and review each integration that follows a review in a normal round. Follow the
+selected route to its authorized limit.
 
 For coupled repositories, verify combined acceptance from the primary spec. Check all routes before
 the first merge and confirm rollout prerequisites with their recorded commands. Report landed and

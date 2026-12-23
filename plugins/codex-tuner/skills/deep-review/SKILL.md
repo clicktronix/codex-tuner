@@ -13,6 +13,7 @@ Identify the comparison base and candidate SHA, the spec or requested outcome, a
 For a committed candidate, resolve both refs to literal SHAs and capture the inventory from the repository root:
 
 ```bash
+scratch="$(mktemp -d)"
 git --literal-pathspecs diff --name-status -z --find-renames --ignore-submodules=none "$base...$candidate" > "$scratch/changed.z"
 git --literal-pathspecs diff --no-ext-diff --no-textconv --find-renames --ignore-submodules=none --submodule=short "$base...$candidate" > "$scratch/candidate.diff"
 ```

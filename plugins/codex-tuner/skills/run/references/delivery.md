@@ -14,11 +14,12 @@ as `ssh -G` resolves it. Any other host stays as written. `CODEX_TUNER_REMOTE` s
 explicit remote. Resolve ambiguity before publishing and authenticate the CLI to that hostname.
 Confirm the destination against the task. Use it explicitly for every push, fetch and forge call.
 A PR in another fork needs its own confirmed source and target. The checked routes below assume
-one project. Synchronize the agreed target and require the candidate to include its current tip.
+one project.
 
 Find a PR/MR for this project, source branch and target. Resume an existing request and reconcile
-a merged request. Otherwise push the named task branch once and open at the authorized stage.
-Use a draft for draft scope. Use the saved receipt when resuming.
+a merged request. Otherwise push the task branch and open it at the authorized stage. Push each later
+candidate to the same branch after its round is recorded. Use a draft for draft scope. Use the saved
+receipt when resuming.
 
 ### GitHub
 
@@ -49,7 +50,9 @@ bash "<plugin-root>/scripts/merge.sh" --check-only --ci "$CI_MODE" "$PR" "$STRAT
 ```
 
 The gate checks the destination, exact candidate, target, review, latest attributable public
-verdict, declared CI and any other account's standing request for changes. New delivery contracts also require the published verification record.
+verdict, declared CI and any owner's, member's or collaborator's standing request for changes. A spec with a
+`delivery` field also requires the published verification record. The preflight prints GitHub's
+`reviewDecision` and `mergeStateStatus` and refuses a `BLOCKED` PR.
 Observe the PR's final state and merged head before cleanup. GitHub may queue a merge on a
 protected branch. A queued request is pending until the forge reports `MERGED`.
 
@@ -102,7 +105,7 @@ CI substitute. Save each record on the judged commit with
 file, each round's verdict line, and `codex-tuner-local-ci: <SHA> <command and result>`.
 For Claude approval, use only the first line from
 `python3 "<plugin-root>/scripts/finish-review.py" "$ROUND_FILE"`, which converts the receipt
-to `codex-tuner-verdict: APPROVE <SHA>`. Skip previously recorded rounds on retry.
+to `codex-tuner-verdict: APPROVE <SHA>`. On retry, append only the latest round, and only if its verdict differs from the last recorded one.
 
 Use the local gate below for a preflight. Omit `--check-only` only when merge is authorized.
 The gate checks the local target and notes, runs the companion check when declared, and

@@ -9,8 +9,8 @@ Use `[doctor|install] [plugin|companions|agent-rules|parity|sdlc|docs|testing]`.
 For unknown arguments, list these options and stop.
 
 Default to read-only `doctor`. Always run the common report, then inspect the selected node
-and its prerequisites or all nodes if omitted. `install` permits additions within the requested
-scope. Show policy conflicts for manual resolution.
+and its prerequisites or all nodes if omitted. `install` adds missing files and updates the managed
+agent-rules block; run `check` first and show its diff. Show policy conflicts for manual resolution.
 
 Resolve `<plugin-root>` two directories above this skill's directory. Use absolute paths for the
 starting directory (`<start-dir>`) and its Git root (`<repo>`), which may differ.
@@ -49,7 +49,7 @@ Run `python3 <plugin-root>/scripts/agent-rules-setup.py check --repo <repo>`. In
 `install`. It adds a missing block, moves a block to the top and replaces one that differs from the
 [bundled text](../../assets/agent-rules/instruction.md), respecting a nonempty
 root `AGENTS.override.md`. Check exits 1 for a missing, misplaced or outdated block. Exit 2 means a
-conflict or failed operation. Show the difference before replacing. Leave conflicts and blocks after Markdown
+conflict or failed operation. Leave conflicts and blocks after Markdown
 fences to the owner. Read applicable rules and linked contracts. Restart the session after edits.
 
 For missing rules or a parity audit, [compare actual Codex and Claude inputs](references/agent-entry-files.md).

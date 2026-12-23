@@ -1,7 +1,7 @@
 # codex-tuner
 
 Five Codex skills, based on [the shared cc-tuner workflow](docs/plans/2026-12-07-align-cc-tuner-source.md).
-Codex can select them automatically or you can invoke them directly.
+Codex can select them automatically, except `setup`, which starts only on request. You can also invoke them directly.
 
 - `$codex-tuner:spec <issue | description>` defines the outcome and checks. Use `--groom` to prepare an issue for later.
 - `$codex-tuner:run [--auto | --local-only] <spec | task>` implements, verifies and reviews the change.

@@ -27,7 +27,7 @@ on risky assumptions within the approved scope and budget. The author decides wh
 ## Record the agreement
 
 Follow the repository's spec location and spelling. Otherwise run `bash <plugin-root>/scripts/spec-dir.sh`
-from its checkout. On a docs error, resolve the [docs entry](../setup/SKILL.md#sdlc-and-documentation)
+from its checkout (`<plugin-root>` is two directories above this skill's directory). On a docs error, resolve the [docs entry](../setup/SKILL.md#sdlc-and-documentation)
 before choosing a directory. Keep the contract and implementation outline together. The outline
 guides the native plan.
 
@@ -58,12 +58,10 @@ review: claude|local
 ci: <mode>
 tracker: gh|glab|local|none
 board: <configured board or none>
-auto_ready: yes|no
 rollout: <prerequisite and command to confirm it, or none>
 ```
 
-Choose commands from the runbook and CI. The orchestrator and reviewer assess coverage. Default to
-`per-candidate` and use `per-batch` when each integrated batch needs a full check.
+Choose commands from the runbook and CI. Default to `per-candidate` and use `per-batch` when each integrated batch needs a full check.
 
 Set `delivery` to the furthest [stage](../run/SKILL.md#delivery-scope) this task may reach; a merge
 still needs the user's explicit permission. The gates read `delivery` and `host` from the reviewed
@@ -91,10 +89,8 @@ Pending, failed or cancelled selected checks block merge.
 For coupled repositories, name the primary spec, each contribution, dependencies and combined
 proof. Add `second-repo:` for the dependent checkout and spec, and `shared-task:` in its spec.
 
-Set `auto_ready: yes` only when the route and checks are known and every `[eyes]` criterion
-has an observed result, an agreed machine check or an owner waiver. Otherwise set `no` and
-name the pending decision and blocked step. Track rollout prerequisites separately.
-Readiness grants no permissions. Local implementation can proceed.
+An `[eyes]` criterion without an observed result, an agreed machine check or an owner waiver stops
+`--auto` as [run](../run/SKILL.md#delivery-scope) says. Track rollout prerequisites separately.
 
 ## Handoff
 

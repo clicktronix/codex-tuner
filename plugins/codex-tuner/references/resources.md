@@ -7,9 +7,10 @@ task-owned background lifetimes across tool calls.
 Two terms below: a **scope** is one task's ownership record, created by `open` and named by the
 ID it prints; a **lease** is the kernel lock a running `check` holds, which makes `close` wait.
 
-Resolve `<plugin-root>` from this installed plugin, not a guessed cache version. Hooks supply
-`Resource session <id>` at SessionStart. Use that native identity; if the hook is unavailable,
-keep work in the foreground with repository teardown rather than inventing session ownership.
+`<plugin-root>` is the directory above this file's `references` directory. Hooks supply
+`Resource session <id>` at SessionStart. Use that native identity; if the hook or Python is unavailable,
+keep work in the foreground with repository teardown rather than inventing session ownership, and
+say that automatic cleanup is unavailable.
 
 ```bash
 python3 <plugin-root>/scripts/resources.py open --session <id>
@@ -95,9 +96,10 @@ lifecycle event or SIGKILL is not a cleanup guarantee.
 If the user explicitly wants a preview left running, `retain <scope>` exempts it from automatic
 session cleanup. Report its scope, URL and `close <scope>` command. Otherwise report `closed`,
 `deferred: active checks`, or the concrete cleanup failure; TERM-resistant processes are preserved
-and reported. Retained or deferred work is not reclaimed memory.
+and reported. Retained or deferred work is not reclaimed memory. If `close` reports
+`process lifetime unknown` or `Connection refused`, the supervisor is gone: check whether the service
+still runs, report it, and do not retry `close`.
 
 Client-managed MCP transports belong to the client. Leave them to its supported disconnect/reload
 and session lifecycle; never kill cohorts by cwd, start time, age or port. A dedicated MCP server
-explicitly started through `start` follows this scope like a preview. If Python or hook trust is unavailable, state that automatic cleanup is
-unavailable and keep the foreground/fixture teardown path.
+explicitly started through `start` follows this scope like a preview.

@@ -9,8 +9,8 @@ for branch safety. Preserve stricter repository policy.
 ## Tracker and boards
 
 Use the task contract's tracker and write permissions. `tracker: none` keeps the task in its spec.
-Existing local issue stores, GitLab and GitHub keep their own procedures. Authorized independently
-reviewed phases can use a parent issue; the implemented sub-issue owns the branch and PR/MR.
+Existing local issue stores, GitLab and GitHub keep their own procedures. Phases reviewed separately
+may share a parent issue; the implemented sub-issue owns the branch and PR/MR.
 
 When to skip the board and which status follows which event: the board rule in
 `.claude/rules/sdlc.md`, or the [shared template](../../../assets/sdlc/rule.template.md) when it is missing. In addition:
