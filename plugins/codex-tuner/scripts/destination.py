@@ -18,19 +18,20 @@ def config(key):
     return result.stdout.strip()
 
 
+FORGES = {'ssh.github.com': 'github.com', 'altssh.gitlab.com': 'gitlab.com',
+          'github.com': 'github.com', 'gitlab.com': 'gitlab.com'}
+
+
 def ssh_host(alias):
-    """The host SSH connects to for an alias from the user's SSH configuration."""
+    """github.com or gitlab.com when the alias or an alternate endpoint of theirs connects there; else the written host."""
+    resolved = alias.lower()
     try:
         out = subprocess.run(['ssh', '-G', '--', alias], capture_output=True, text=True, timeout=5).stdout
+        resolved = next((line.split(None, 1)[1].strip().lower() for line in out.splitlines()
+                         if line.startswith('hostname ')), resolved)
     except (OSError, subprocess.SubprocessError):
-        return alias
-    for line in out.splitlines():
-        if line.startswith('hostname '):
-            host = line.split(None, 1)[1].strip().lower()
-            if re.fullmatch(r'[a-z0-9][a-z0-9.-]*', host):
-                return 'github.com' if host == 'ssh.github.com' else host
-            break
-    return alias
+        pass
+    return FORGES.get(resolved, alias)
 
 
 def project(url):

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The forge host of an SSH remote is the host SSH connects to, not the alias written in the URL."""
+"""An SSH alias or alternate endpoint of github.com or gitlab.com is that forge; any other host stays as written."""
 import importlib.util
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -43,9 +44,32 @@ class HostTest(unittest.TestCase):
         self.ssh("echo hostname ssh.github.com")
         self.assertEqual(self.project("ssh://git@ssh.github.com:443/org/repo.git"), ("github.com", "org/repo"))
 
-    def test_other_host_resolves_for_ssh_urls_too(self):
-        self.ssh("echo hostname git.example.com")
-        self.assertEqual(self.project("ssh://git@alias/team/repo"), ("git.example.com", "team/repo"))
+    def test_gitlab_ssh_endpoint_is_gitlab(self):
+        self.ssh("echo hostname altssh.gitlab.com")
+        self.assertEqual(self.project("git@gitlab.com:team/repo.git"), ("gitlab.com", "team/repo"))
+        self.ssh("echo hostname gitlab.com")
+        self.assertEqual(self.project("git@gitlab-work:team/repo.git"), ("gitlab.com", "team/repo"))
+
+    def test_self_hosted_forge_keeps_the_written_host(self):
+        for resolved in ("203.0.113.7", "internal-git.example.net"):
+            self.ssh("echo hostname " + resolved)
+            self.assertEqual(self.project("git@git.example.com:team/repo.git"), ("git.example.com", "team/repo"))
+            self.assertEqual(self.project("ssh://git@git.example.com/team/repo"), ("git.example.com", "team/repo"))
+
+    def test_https_fetch_and_ssh_push_agree_on_a_self_hosted_forge(self):
+        self.ssh("echo hostname 203.0.113.7")
+        repo = Path(self.tmp.name) / "repo"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        for args in (["add", "origin", "https://git.example.com/team/repo.git"],
+                     ["set-url", "--push", "origin", "git@git.example.com:team/repo.git"]):
+            subprocess.run(["git", "-C", str(repo), "remote", *args], check=True)
+        before = os.getcwd()
+        os.chdir(repo)
+        try:
+            with unittest.mock.patch.dict(os.environ, {"PATH": str(self.bin) + os.pathsep + self.path}):
+                self.assertEqual(destination.destination(), ("origin", "git.example.com", "team/repo"))
+        finally:
+            os.chdir(before)
 
     def test_http_remote_never_asks_ssh(self):
         self.ssh("echo hostname elsewhere.example")

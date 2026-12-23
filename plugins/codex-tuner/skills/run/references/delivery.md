@@ -8,8 +8,9 @@ the first host operation.
 ## Hosted delivery
 
 From the candidate checkout run `python3 "<plugin-root>/scripts/destination.py"`. Its three
-tab-separated fields are the Git remote, hostname and project. For an SSH remote the hostname is the
-host `ssh -G` resolves the alias to, with `ssh.github.com` read as `github.com`. `CODEX_TUNER_REMOTE` selects an
+tab-separated fields are the Git remote, hostname and project. For an SSH remote an alias or
+alternate endpoint of `github.com` or `gitlab.com` (`ssh.github.com`, `altssh.gitlab.com`) is read as that forge,
+as `ssh -G` resolves it. Any other host stays as written. `CODEX_TUNER_REMOTE` selects an
 explicit remote. Resolve ambiguity before publishing and authenticate the CLI to that hostname.
 Confirm the destination against the task. Use it explicitly for every push, fetch and forge call.
 A PR in another fork needs its own confirmed source and target. The checked routes below assume
