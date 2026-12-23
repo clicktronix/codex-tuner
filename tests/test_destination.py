@@ -76,6 +76,20 @@ class HostTest(unittest.TestCase):
         self.assertEqual(self.project("https://github.com/org/repo.git"), ("github.com", "org/repo"))
         self.assertFalse(self.calls.exists())
 
+    def test_branch_tracking_a_local_branch_does_not_hide_the_only_remote(self):
+        repo = Path(self.tmp.name) / "tracking"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run([*git, "remote", "add", "origin", "https://github.com/org/repo.git"], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+        subprocess.run([*git, "switch", "-q", "-c", "task", "--track", "main"], check=True)
+        before = os.getcwd()
+        os.chdir(repo)
+        try:
+            self.assertEqual(destination.destination(), ("origin", "github.com", "org/repo"))
+        finally:
+            os.chdir(before)
+
     def test_unresolvable_host_keeps_the_written_one(self):
         self.ssh("exit 255")
         self.assertEqual(self.project("git@gitlab.example.com:team/repo.git"), ("gitlab.example.com", "team/repo"))

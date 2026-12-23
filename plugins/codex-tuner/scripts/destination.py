@@ -64,8 +64,9 @@ def destination():
     remotes = git('remote').splitlines()
     branch = subprocess.run(['git', 'symbolic-ref', '--quiet', '--short', 'HEAD'],
                             capture_output=True, text=True).stdout.strip()
+    tracked = (branch and config(f'branch.{branch}.remote')) or ''
     name = (os.environ.get('CODEX_TUNER_REMOTE') or (branch and config(f'branch.{branch}.pushRemote')) or
-            config('remote.pushDefault') or (branch and config(f'branch.{branch}.remote')) or
+            config('remote.pushDefault') or ('' if tracked == '.' else tracked) or
             (remotes[0] if len(remotes) == 1 else ''))
     if name not in remotes or name.startswith('-') or any(c.isspace() for c in name):
         raise ValueError('select the task remote with CODEX_TUNER_REMOTE')
