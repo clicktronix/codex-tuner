@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import select
+import shutil
 import signal
 import socket
 import stat
@@ -307,6 +308,10 @@ def stop_resource(path, record):
         try:
             result = json.loads(docker(["container", "inspect", record["id"]], endpoint))[0]
             identity, labels = result["Id"], result.get("Config", {}).get("Labels") or {}
+        except RuntimeError as error:
+            if "No such container" in str(error):
+                return  # Already removed: nothing is left to stop.
+            raise
         except (IndexError, KeyError, TypeError, AttributeError) as error:
             raise ValueError("unexpected docker inspect output; preserved " + record["id"]) from error
         if (identity != record["id"] or labels.get(LABEL) != path.name
@@ -423,7 +428,8 @@ def hook():
                     or not (event == "SessionEnd" or data["closing"])):
                 continue
             try:
-                close(path)
+                if close(path) == "closed" and event == "SessionEnd":
+                    shutil.rmtree(path, ignore_errors=True)
             except FAILURES as error:
                 if str(error) != data.get("reported"):
                     problems.append(path.name + ": " + str(error))

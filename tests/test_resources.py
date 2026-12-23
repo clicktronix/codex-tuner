@@ -115,6 +115,16 @@ class ResourcesTest(unittest.TestCase):
         until(lambda: not alive(first_process["pid"]))
         self.assertTrue(alive(second_process["pid"]))
 
+    def test_session_end_removes_the_scopes_it_closed(self):
+        closed, kept = self.scope(), self.scope("native-session-B")
+        self.start(closed)
+        self.cli("hook", payload=dict(session_id="native-session-A", hook_event_name="SessionEnd"))
+        self.assertFalse((self.root / closed).exists())
+        self.assertTrue((self.root / kept).exists())
+        self.cli("retain", kept)
+        self.cli("hook", payload=dict(session_id="native-session-B", hook_event_name="SessionEnd"))
+        self.assertTrue((self.root / kept).exists())
+
     def test_active_check_defers_session_end_and_retries_on_completion(self):
         scope = self.scope()
         owned = self.start(scope)
@@ -519,6 +529,24 @@ class ResourcesTest(unittest.TestCase):
         with patch.object(subprocess, "run", side_effect=error):
             with self.assertRaisesRegex(RuntimeError, "docker create failed: Unable to find image 'x:1' locally"):
                 resources.docker(["create", "x:1"])
+
+    def test_container_that_is_already_gone_closes(self):
+        scope = self.scope()
+        path = self.root / scope
+        record = dict(kind="container", id="b" * 64, resource="c" * 16, endpoint="unix:///local.sock", daemon="expected")
+        data = self.state(scope)
+        data["resources"].append(record)
+        resources.save(path, data)
+        calls = []
+        def docker(arguments, endpoint=None):
+            calls.append(arguments)
+            if arguments[0] == "info":
+                return "expected"
+            raise RuntimeError("docker container failed: Error response from daemon: No such container: " + record["id"])
+        with patch.object(resources, "docker", side_effect=docker):
+            self.assertEqual(resources.close(path), "closed")
+        self.assertEqual(self.state(scope)["resources"], [])
+        self.assertFalse(any(call[0] in ("stop", "rm") for call in calls))
 
     def test_docker_changed_owner_or_daemon_preserved(self):
         for mismatch in ("daemon", "labels"):
