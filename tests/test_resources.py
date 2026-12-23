@@ -454,6 +454,41 @@ class ResourcesTest(unittest.TestCase):
         finally:
             first.wait(timeout=5)
 
+    def test_check_inside_a_slot_keeps_the_slot_when_the_caller_is_interrupted(self):
+        import fcntl
+        scope = self.scope()
+        slots = self.root / "slots"
+        pidfile = self.root / "check.pid"
+        env = dict(self.env, CC_TUNER_HEAVY_DIR=str(slots), CC_TUNER_HEAVY_POLL="0.05", CC_TUNER_HEAVY_SLOTS="1",
+                   CC_TUNER_HEAVY_PRESSURE="normal")
+        env.pop("CC_TUNER_HEAVY_HELD", None)
+        caller = subprocess.Popen(["bash", str(SCRIPT.parent / "heavy.sh"), "--", sys.executable, str(SCRIPT), "check", scope,
+            "--", "sh", "-c", 'echo $$ > "$1"; exec sleep 30', "sh", str(pidfile)], env=env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        work = None
+        try:
+            until(lambda: pidfile.exists() and pidfile.read_text().strip())
+            work = int(pidfile.read_text())
+            caller.send_signal(signal.SIGTERM)
+            self.assertEqual(caller.wait(timeout=10), 143)
+            self.assertTrue(alive(work))
+            with open(slots / "slot-1.lock", "a+") as lock:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            if work and alive(work):
+                os.kill(work, signal.SIGTERM)
+            until(lambda: not work or not alive(work))
+            caller.wait(timeout=10)
+        def free():
+            with open(slots / "slot-1.lock", "a+") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return False
+                return True
+        until(free)
+
     def test_docker_labels_before_image_and_no_volume_removal(self):
         scope = self.scope()
         path = self.root / scope
@@ -473,9 +508,17 @@ class ResourcesTest(unittest.TestCase):
             resources.container(path, ["alpine:3", "sleep", "60"])
             create = calls[0]
             self.assertLess(create.index("--label"), create.index("alpine:3"))
+            self.assertEqual(create[create.index("--pull") + 1], "never")
+            self.assertLess(create.index("--pull"), create.index("alpine:3"))
             resources.close(path)
         self.assertIn(["rm", identifier], calls)
         self.assertFalse(any("-v" in call or "prune" in call or "--force" in call for call in calls))
+
+    def test_docker_failure_reports_what_docker_said(self):
+        error = subprocess.CalledProcessError(1, ["docker", "create"], stderr="Unable to find image 'x:1' locally\n")
+        with patch.object(subprocess, "run", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "docker create failed: Unable to find image 'x:1' locally"):
+                resources.docker(["create", "x:1"])
 
     def test_docker_changed_owner_or_daemon_preserved(self):
         for mismatch in ("daemon", "labels"):

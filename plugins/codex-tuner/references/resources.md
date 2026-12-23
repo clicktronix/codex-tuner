@@ -54,8 +54,8 @@ runner's; `--log` keeps its whole output in a file (in the task's scratch direct
 without a second run. heavy.sh's own refusals exit 64. The helper itself waits out critical
 memory pressure, and `warn` only behind another heavy check, within a bound. Carry into the report every output line that starts with
 `heavy.sh: started under memory pressure`, `heavy.sh: memory pressure not measured` or
-`heavy.sh: started without a slot`: a failure in that run may be the machine, not the code. Do not
-stop another task's work to free a slot.
+`heavy.sh: started without a slot`, and every `heavy.sh:` line that contains `running without a slot`: a failure in that run may be the machine, not the code. A line that starts with
+`heavy.sh: memory pressure warn` needs no mention. Do not stop another task's work to free a slot.
 
 For a heavy check using a scope, `check` goes inside the slot:
 
@@ -64,11 +64,14 @@ bash <plugin-root>/scripts/heavy.sh --weight 2 --label "<repo>: e2e" -- \
   python3 <plugin-root>/scripts/resources.py check <scope> -- <e2e-runner>
 ```
 
+Interrupting heavy.sh leaves the check running, and it keeps the slot until it ends.
+
 ## Disposable test containers
 
 For a **new disposable** test container, the helper creates it with scope/resource labels, records
 its full ID and local daemon identity before starting it, then stops/removes that exact container
 at close. Pass ordinary `docker create` options before IMAGE; ensure ports and names are task-specific.
+The helper never pulls: run `docker pull <image>` first.
 Every form of `--rm`, plus `--label-file` and any `dev.agent-tuner.` label, is refused: the helper
 owns disposal and ownership labels, and Docker removing the container itself would leave close
 with an unknown record and could drop anonymous volumes:

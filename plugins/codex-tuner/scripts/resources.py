@@ -231,6 +231,9 @@ def docker(arguments, endpoint=None):
     try:
         return subprocess.run([*prefix, *arguments], env=env, capture_output=True,
                               text=True, check=True, timeout=remaining(12)).stdout.strip()
+    except subprocess.CalledProcessError as error:
+        said = (error.stderr or "").strip().splitlines()
+        raise RuntimeError("docker " + arguments[0] + " failed: " + (said[-1] if said else "exit " + str(error.returncode))) from None
     except subprocess.TimeoutExpired:
         # A stable message, so a hook reports a repeated timeout once.
         raise RuntimeError("docker " + arguments[0] + " timed out") from None
@@ -258,7 +261,8 @@ def container(path, arguments):
         if data["closing"]:
             raise ValueError("scope is closing")
         resource = secrets.token_hex(8)
-        identifier = docker(["create", "--label", LABEL + "=" + path.name,
+        # Never pulls: a pull can outlast docker's time limit. The image is pulled beforehand.
+        identifier = docker(["create", "--pull", "never", "--label", LABEL + "=" + path.name,
                              "--label", "dev.agent-tuner.resource=" + resource, *arguments], endpoint)
         if not re.fullmatch(r"[a-f0-9]{64}", identifier):
             raise ValueError("Docker did not return a full container ID")
@@ -342,15 +346,39 @@ def close(path):
             return "closed"
 
 
+def slot_descriptors():
+    """The heavy.sh slot locks this process inherited, found by file identity among its open descriptors."""
+    held = [name for name in os.environ.get("CC_TUNER_HEAVY_HELD", "").split(",") if name.startswith("slot-")]
+    directory = Path(os.environ.get("CC_TUNER_HEAVY_DIR") or Path.home() / ".cache/cc-tuner/heavy")
+    identities = set()
+    for name in held:
+        try:
+            info = (directory / (name + ".lock")).stat()
+        except OSError:
+            continue
+        identities.add((info.st_dev, info.st_ino))
+    found = []
+    for name in os.listdir("/dev/fd"):
+        try:
+            info = os.fstat(int(name))
+        except (OSError, ValueError):
+            continue
+        if (info.st_dev, info.st_ino) in identities:
+            found.append(int(name))
+    return tuple(found)
+
+
 def check(path, command):
     with locked(path):
         if read(path)["closing"]:
             raise ValueError("scope is closing; no new checks")
         lease = (path / "checks").open("a+")
         fcntl.flock(lease, fcntl.LOCK_SH)
+        # The supervisor leaves its caller's session, so a slot the caller holds goes with it: killing
+        # the caller must not free a slot while the check still runs.
         child = subprocess.Popen([sys.executable, SCRIPT, "_check", path.name,
                                   str(lease.fileno()), "--", *command],
-                                 pass_fds=(lease.fileno(),), start_new_session=True)
+                                 pass_fds=(lease.fileno(), *slot_descriptors()), start_new_session=True)
         lease.close()  # The supervisor keeps the lease even if this caller is killed.
     return child.wait()
 
