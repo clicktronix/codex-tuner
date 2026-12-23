@@ -20,6 +20,16 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def has_record(notes, marker):
+    """A marker line counts when the next non-blank line is a record, not another marker."""
+    for i, line in enumerate(notes):
+        if line == marker:
+            record = next((text for text in notes[i+1:] if text.strip()), 'codex-tuner-')
+            if not record.startswith('codex-tuner-'):
+                return True
+    return False
+
+
 def merge(args):
     root = Path(git('rev-parse', '--show-toplevel'))
     os.chdir(root)
@@ -47,9 +57,7 @@ def merge(args):
     verdicts = [line for line in notes if line in (
         f'codex-tuner-verdict: APPROVE {args.sha}', f'codex-tuner-verdict: REQUEST_CHANGES {args.sha}')]
     require(verdicts and verdicts[-1] == f'codex-tuner-verdict: APPROVE {args.sha}', 'missing current APPROVE')
-    require(any(line == 'codex-tuner-verified: ' + args.sha and i+1 < len(notes) and notes[i+1].strip()
-                and not notes[i+1].startswith('codex-tuner-') for i, line in enumerate(notes)),
-            'missing exact-candidate verification')
+    require(has_record(notes, 'codex-tuner-verified: ' + args.sha), 'missing exact-candidate verification')
     prefix = f'codex-tuner-local-ci: {args.sha} '
     require(any(line.startswith(prefix) and line[len(prefix):].strip() for line in notes), 'missing local CI evidence')
     worktree = None

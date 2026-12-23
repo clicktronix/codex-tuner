@@ -27,6 +27,7 @@ export CODEX_HOME="$T/codex-home"
   cp docs/spec.md 'docs/План работы.md'
   { cat docs/spec.md; printf 'merge: squash\nci: any — all reported checks on the candidate\n'; } > docs/legacy.md
   printf '# Spec\n\n## Delivery\ntarget: main\nbranch: task\nhost: github\ndelivery: draft\nreview: local\nmerge: squash\nci: required\n' > docs/draft.md
+  printf '# Spec\n\n## Delivery\ntarget: main\nbranch: task\nhost: github\nreview: claude\nmerge: squash\nci: none:no hosted runner — tests run locally\n' > docs/dash.md
   printf 'candidate\n' > feature.txt
   git add docs feature.txt
   git commit -qm candidate
@@ -97,7 +98,9 @@ case "$1 $2" in
         (if $verified != "" then {user:{login:"tester"},body:("codex-tuner-verified: " + $verified + "\ntest passed")} else empty end)]]'
     ;;
   'api repos/team/repo/pulls/1/reviews')
-    printf '[[{"id":12,"user":{"login":"tester"},"commit_id":"%s","state":"COMMENTED","submitted_at":"2026-08-31T00:00:00Z","body":"codex-tuner-verdict: %s %s\\nreview"}]]\n' "$TEST_SHA" "${TEST_VERDICT:-APPROVE}" "$TEST_SHA"
+    jq -nc --arg sha "$TEST_SHA" --arg verdict "${TEST_VERDICT:-APPROVE}" --argjson extra "${TEST_OTHER_REVIEWS:-[]}" '
+      [[{id:12,user:{login:"tester"},commit_id:$sha,state:"COMMENTED",submitted_at:"2026-08-31T00:00:00Z",
+         body:("codex-tuner-verdict: " + $verdict + " " + $sha + "\nreview")}] + $extra]'
     ;;
   'api user') printf 'tester\n' ;;
   'pr checks')
@@ -231,6 +234,24 @@ if TEST_VERDICT=REQUEST_CHANGES run_merge 2>"$T/error"; then
 fi
 grep -q 'not an approval' "$T/error"
 
+# Another account's standing request for changes stops the merge, whatever the verdict says.
+# Only each account's latest approving, requesting or dismissing review counts.
+review() { printf '{"id":%s,"user":{"login":"%s"},"commit_id":"old","state":"%s","submitted_at":"%s","body":""}' "$1" "$2" "$3" "$4"; }
+if TEST_OTHER_REVIEWS="[$(review 20 alice CHANGES_REQUESTED 2026-08-30T00:00:00Z)]" run_merge 2>"$T/error"; then
+  echo "FAIL another account's request for changes passed" >&2; exit 1
+fi
+grep -q 'alice requested changes on 1' "$T/error"
+for later in APPROVED DISMISSED; do
+  TEST_OTHER_REVIEWS="[$(review 20 alice CHANGES_REQUESTED 2026-08-30T00:00:00Z),$(review 21 alice "$later" 2026-08-30T01:00:00Z)]" run_merge >/dev/null \
+    || { echo "FAIL a later $later review did not clear the request for changes" >&2; exit 1; }
+done
+if TEST_OTHER_REVIEWS="[$(review 20 alice APPROVED 2026-08-30T00:00:00Z),$(review 21 alice CHANGES_REQUESTED 2026-08-30T01:00:00Z),$(review 22 bob COMMENTED 2026-08-30T02:00:00Z)]" run_merge 2>"$T/error"; then
+  echo "FAIL a later request for changes was hidden by an earlier approval" >&2; exit 1
+fi
+grep -q 'alice requested changes' "$T/error"
+TEST_OTHER_REVIEWS="[$(review 20 tester CHANGES_REQUESTED 2026-08-30T00:00:00Z),$(review 21 alice CHANGES_REQUESTED 2026-08-30T00:00:00Z),$(review 22 alice COMMENTED 2026-08-30T01:00:00Z),$(review 23 alice APPROVED 2026-08-30T02:00:00Z)]" run_merge >/dev/null \
+  || { echo "FAIL the own account or a comment-only review blocked the merge" >&2; exit 1; }
+
 if TEST_HEAD=0000000000000000000000000000000000000000 run_merge 2>"$T/error"; then
   echo "FAIL moved PR head passed" >&2
   exit 1
@@ -345,6 +366,14 @@ if TEST_SPEC=docs/draft.md run_merge --ci any 2>"$T/error"; then echo 'FAIL weak
 grep -q 'CI mode differs' "$T/error"
 if (cd "$REPO" && "$MERGE" 1 squash "$SHA" local "$BASE" docs/draft.md) 2>"$T/error"; then echo 'FAIL draft authorized merge' >&2; exit 1; fi
 grep -q 'merge is reserved' "$T/error"
+# The reason of ci: none:<reason> is free text: a spaced dash inside it is not a description to cut.
+TEST_SPEC=docs/dash.md TEST_MARKER_SPEC=docs/dash.md TEST_NO_CHECKS=1 TEST_LOCAL_CI=1 \
+  run_merge --ci 'none:no hosted runner — tests run locally' >/dev/null \
+  || { echo 'FAIL a ci reason with a dash differs from itself' >&2; exit 1; }
+if TEST_SPEC=docs/dash.md TEST_MARKER_SPEC=docs/dash.md TEST_NO_CHECKS=1 TEST_LOCAL_CI=1 run_merge --ci 'none:other' 2>"$T/error"; then
+  echo 'FAIL another ci reason passed' >&2; exit 1
+fi
+grep -q "CI mode differs from the spec: got 'none:other', spec has 'none:no hosted runner — tests run locally'" "$T/error"
 if TEST_NO_CHECKS=1 TEST_LOCAL_CI=other run_merge --ci none:manual 2>"$T/error"; then echo 'FAIL another author supplied local CI' >&2; exit 1; fi
 git -C "$REPO" remote set-url --add --push origin https://example.invalid/team/other.git
 if run_merge 2>"$T/error"; then echo 'FAIL split fetch/push routes passed' >&2; exit 1; fi

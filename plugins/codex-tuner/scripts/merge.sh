@@ -60,7 +60,7 @@ case "$DELIVERY" in ''|merge) ;; *) [ -n "$CHECK_ONLY" ] || die "spec delivery i
 REVIEW="$(spec_field review)"
 SPEC_CI="$(spec_field ci)"
 REQUESTED_CI="$CI_MODE${CI_REASON:+:$CI_REASON}"
-[ -z "$SPEC_CI" ] || [ "$REQUESTED_CI" = "$SPEC_CI" ] || die "CI mode differs from the spec"
+[ -z "$SPEC_CI" ] || [ "$REQUESTED_CI" = "$SPEC_CI" ] || die "CI mode differs from the spec: got '$REQUESTED_CI', spec has '$SPEC_CI'"
 SPEC_MERGE="$(spec_field merge)"
 [ -z "$SPEC_MERGE" ] || [ "$SPEC_MERGE" = "$STRATEGY" ] || die "strategy differs from the spec"
 
@@ -131,6 +131,14 @@ if [ -n "$DELIVERY" ]; then
     || die "missing verification evidence for $SHA"
 fi
 REVIEWS="$(api "repos/$PROJECT/pulls/$PR/reviews" --paginate --slurp)" || die "cannot read PR review records"
+# Another person's standing request for changes stops the merge: the latest review of each other
+# account that approves, requests changes or is dismissed is that account's standing.
+OBJECTIONS="$(jq -r --arg me "$ME" '
+  [.[][] | select((.user.login // "") != $me and ((.state // "") | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
+  | group_by(.user.login) | map(sort_by(.submitted_at // "", .id) | last | select(.state == "CHANGES_REQUESTED") | .user.login)
+  | join(", ")' <<< "$REVIEWS")" || die "cannot read PR review records"
+[ -z "$OBJECTIONS" ] \
+  || die "$OBJECTIONS requested changes on $PR. Answer the review and ask for another one, or have the user dismiss it on GitHub"
 VERDICT="$(jq -r --arg sha "$SHA" --arg me "$ME" '
   [.[][] | select(.commit_id == $sha and .user.login == $me and .state == "COMMENTED")
     | . + {first: ((.body // "") | split("\n")[0] | sub("[ \\t\\r]+$"; ""))}

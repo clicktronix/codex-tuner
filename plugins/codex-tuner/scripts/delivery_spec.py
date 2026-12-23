@@ -29,8 +29,10 @@ def read_spec(sha, name):
         match = re.match(r'^(branch|target|merge|ci|host|delivery|review):\s*(.*)$', line)
         if match:
             key, value = match.groups()
-            # Older spec templates append a description after the mode.
-            value = value.partition(' — ')[0].strip()
+            # Older spec templates append a description after the mode; a `none:` reason is free text.
+            if not (key == 'ci' and value.startswith('none:')):
+                value = value.partition(' — ')[0]
+            value = value.strip()
             if key in fields or not value:
                 raise ValueError(f'duplicate or empty spec field {key}')
             fields[key] = value

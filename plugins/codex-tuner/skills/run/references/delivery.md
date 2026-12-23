@@ -47,7 +47,7 @@ bash "<plugin-root>/scripts/merge.sh" --check-only --ci "$CI_MODE" "$PR" "$STRAT
 ```
 
 The gate checks the destination, exact candidate, target, review, latest attributable public
-verdict and declared CI. New delivery contracts also require the published verification record.
+verdict, declared CI and any other account's standing request for changes. New delivery contracts also require the published verification record.
 Observe the PR's final state and merged head before cleanup. GitHub may queue a merge on a
 protected branch. A queued request is pending until the forge reports `MERGED`.
 

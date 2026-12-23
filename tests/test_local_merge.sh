@@ -32,10 +32,15 @@ sha="$(git rev-parse HEAD)"
 gate() { python3 "$GATE" "$@" "$sha" local "$base" "$spec"; }
 note() { git notes --ref=codex-tuner append -m "$1" "$sha"; }
 if gate --check-only 2>/dev/null; then exit 1; fi
-note "codex-tuner-verified: $sha
-[test] local fixture passed"
 note "codex-tuner-verdict: APPROVE $sha"
-if gate --check-only 2>/dev/null; then echo "FAIL lost local CI"; exit 1; fi
+note "codex-tuner-verified: $sha"
+if gate --check-only 2>"$TMP/error"; then echo "FAIL a marker without a record passed"; exit 1; fi
+grep -q 'missing exact-candidate verification' "$TMP/error"
+note "codex-tuner-verified: $sha
+
+[test] local fixture passed"
+if gate --check-only 2>"$TMP/error"; then echo "FAIL lost local CI"; exit 1; fi
+grep -q 'missing local CI evidence' "$TMP/error"
 note "codex-tuner-local-ci: $sha Bash fixture exited 0"
 note "codex-tuner-verdict: REQUEST_CHANGES $sha"
 if gate --check-only 2>/dev/null; then echo "FAIL stale judgement"; exit 1; fi
