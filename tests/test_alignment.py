@@ -127,6 +127,12 @@ else: print('a\\trefs/tags/v0.9.0\\nb\\trefs/tags/v0.10.0\\nc\\trefs/tags/v9.0.0
         report = self.doctor()
         self.assertIn('gh authenticated to github.com', report.stdout, report.stdout + report.stderr)
 
+    def test_gh_without_the_active_flag_still_reports_its_login(self):
+        subprocess.run(['git', '-C', str(self.repo), 'remote', 'add', 'origin', 'https://github.com/example/fixture.git'], check=True)
+        self.stub('gh', "import sys\nraise SystemExit(1 if '--active' in sys.argv else 0)\n")
+        report = self.doctor()
+        self.assertIn('gh authenticated to github.com', report.stdout, report.stdout + report.stderr)
+
     def test_setup_preserves_trailing_space_in_git_root(self):
         sibling = self.repo
         self.repo = sibling.rename(self.root / 'repo ')

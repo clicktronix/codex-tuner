@@ -251,8 +251,7 @@ def local_daemon():
 
 def container(path, arguments):
     # Use a dedicated disposable container; never adopt Compose/project databases.
-    # Docker removing the container itself would leave close an unknown record and could drop
-    # anonymous volumes; every spelling of --rm is refused, the helper owns disposal.
+    # --rm could drop anonymous volumes; every spelling of it is refused, the helper owns disposal.
     if any(arg in ("--rm", "--label-file") or arg.startswith(("--rm=", "--label-file="))
            or "dev.agent-tuner." in arg for arg in arguments):
         raise ValueError("disposal and ownership labels are managed by the resource helper")

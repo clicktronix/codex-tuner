@@ -74,8 +74,7 @@ its full ID and local daemon identity before starting it, then stops/removes tha
 at close. Pass ordinary `docker create` options before IMAGE; ensure ports and names are task-specific.
 The helper never pulls: run `docker pull <image>` first.
 Every form of `--rm`, plus `--label-file` and any `dev.agent-tuner.` label, is refused: the helper
-owns disposal and ownership labels, and Docker removing the container itself would leave close
-with an unknown record and could drop anonymous volumes:
+owns disposal and ownership labels, and `--rm` could drop anonymous volumes:
 
 ```bash
 python3 <plugin-root>/scripts/resources.py container <scope> -- --name <unique-name> <image> <args>

@@ -219,6 +219,8 @@ class Doctor:
         cli = 'gh' if host == 'github.com' else 'glab' if host == 'gitlab.com' else None
         if cli:
             rc, _, _ = self.run(cli, 'auth', 'status', '--hostname', host, *(['--active'] if cli == 'gh' else []))
+            if rc and cli == 'gh':  # An older gh has no --active.
+                rc, _, _ = self.run(cli, 'auth', 'status', '--hostname', host)
             self.row(
                 'ok' if rc == 0 else 'WARN',
                 f'{cli} authenticated to {host}'
