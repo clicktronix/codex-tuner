@@ -16,6 +16,15 @@ base="$(git rev-parse HEAD)"
 git worktree add -q -b task "$TMP/worktree-$format"
 cd "$TMP/worktree-$format"
 spec='Документы задачи.md'
+cat > norev.md <<'EOF'
+## Delivery
+branch: task
+target: main
+host: local
+merge: ff
+delivery: merge
+ci: none:local fixture
+EOF
 cat > "$spec" <<'EOF'
 ## Delivery
 branch: task
@@ -26,12 +35,19 @@ delivery: merge
 review: local
 ci: none:local fixture
 EOF
-git add -- "$spec"
+git add -- "$spec" norev.md
 git commit -qm candidate
 sha="$(git rev-parse HEAD)"
 gate() { python3 "$GATE" "$@" "$sha" local "$base" "$spec"; }
 note() { git notes --ref=codex-tuner append -m "$1" "$sha"; }
-if gate --check-only 2>/dev/null; then exit 1; fi
+if gate --check-only 2>"$TMP/error"; then exit 1; fi
+grep -q 'no codex-tuner notes' "$TMP/error"
+if python3 "$GATE" --check-only "$sha" local "$base" norev.md 2>"$TMP/error"; then exit 1; fi
+grep -q 'needs review' "$TMP/error"
+git -C "$TMP/repo-$format" commit --allow-empty -qm advance
+if gate --check-only 2>"$TMP/error"; then echo "FAIL advanced target passed"; exit 1; fi
+grep -q 'the target advanced' "$TMP/error"
+git -C "$TMP/repo-$format" reset -q --hard "$base"
 note "codex-tuner-verdict: APPROVE $sha"
 note "codex-tuner-verified: $sha"
 if gate --check-only 2>"$TMP/error"; then echo "FAIL a marker without a record passed"; exit 1; fi

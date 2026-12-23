@@ -15,6 +15,10 @@ def git(*args, cwd=None):
     return subprocess.check_output(['git', *args], cwd=cwd).decode().rstrip('\n')
 
 
+def ancestor(older, newer):
+    return subprocess.run(['git', 'merge-base', '--is-ancestor', older, newer]).returncode == 0
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -41,19 +45,23 @@ def merge(args):
             and spec['ci'][5:].strip(), 'local delivery needs host: local, merge: ff and ci: none:<reason>')
     require(spec['delivery'] in ('merge', 'local'), 'invalid local delivery scope')
     require(spec['delivery'] == 'merge' or args.check_only, 'local merge is reserved')
-    require(spec['review'] in ('claude', 'local'), 'unknown review mode')
+    require(spec.get('review') in ('claude', 'local'), 'local merge needs review: claude or local')
     git('check-ref-format', '--branch', spec['target'])
     require(spec['target'] != spec['branch'] and git('symbolic-ref', '--short', 'HEAD') == spec['branch'],
             'candidate must be on the task branch')
     target = 'refs/heads/' + spec['target']
     old = git('rev-parse', '--verify', target)
     require(args.base != args.sha, 'review needs a proper comparison base')
-    git('merge-base', '--is-ancestor', args.base, args.sha)
-    git('merge-base', '--is-ancestor', old, args.sha)
+    require(ancestor(args.base, args.sha), 'the reviewed base is not an ancestor of the candidate')
+    require(ancestor(old, args.sha), f'the target advanced to {old} and the candidate does not include it: '
+            'integrate it, re-verify, obtain approval for the new candidate, then merge')
     if spec['review'] == 'claude':
         subprocess.run(['bash', Path(__file__).with_name('check-review.sh'), args.thread,
                         args.sha, args.base, args.spec], check=True)
-    notes = git('notes', '--ref=codex-tuner', 'show', args.sha).splitlines()
+    try:
+        notes = git('notes', '--ref=codex-tuner', 'show', args.sha).splitlines()
+    except subprocess.CalledProcessError:
+        raise ValueError('no codex-tuner notes on the candidate') from None
     verdicts = [line for line in notes if line in (
         f'codex-tuner-verdict: APPROVE {args.sha}', f'codex-tuner-verdict: REQUEST_CHANGES {args.sha}')]
     require(verdicts and verdicts[-1] == f'codex-tuner-verdict: APPROVE {args.sha}', 'missing current APPROVE')

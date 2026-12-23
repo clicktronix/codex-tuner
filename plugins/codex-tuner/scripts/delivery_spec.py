@@ -40,9 +40,16 @@ def read_spec(sha, name):
         raise ValueError('spec must declare exactly one delivery target')
     for key, allowed in [('host', ('github', 'gitlab', 'local', 'pending')),
                          ('delivery', ('local', 'draft', 'pr', 'merge')),
-                         ('review', ('claude', 'local'))]:
+                         ('review', ('claude', 'local')),
+                         ('merge', ('squash', 'merge', 'ff'))]:
         if key in fields and fields[key] not in allowed:
             raise ValueError(f'invalid {key} in spec')
+    if 'ci' in fields and not re.fullmatch(r'required|any|none:\S.*', fields['ci']):
+        raise ValueError('invalid ci in spec: required, any or none:<reason>')
+    if fields.get('merge') == 'ff' and fields.get('host') != 'local':
+        raise ValueError('merge: ff needs host: local')
+    if not fields.get('branch'):
+        raise ValueError('spec must name the task branch')
     return fields
 
 
