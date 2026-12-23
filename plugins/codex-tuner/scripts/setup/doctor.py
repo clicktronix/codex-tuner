@@ -218,7 +218,7 @@ class Doctor:
         self.row('ok', f'delivery destination: {host}/{project}')
         cli = 'gh' if host == 'github.com' else 'glab' if host == 'gitlab.com' else None
         if cli:
-            rc, _, _ = self.run(cli, 'auth', 'status', '--hostname', host)
+            rc, _, _ = self.run(cli, 'auth', 'status', '--hostname', host, *(['--active'] if cli == 'gh' else []))
             self.row(
                 'ok' if rc == 0 else 'WARN',
                 f'{cli} authenticated to {host}'

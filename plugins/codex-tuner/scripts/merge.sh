@@ -69,8 +69,10 @@ IFS=$'\t' read -r REMOTE FORGE PROJECT <<< "$DEST"
 REPO="$FORGE/$PROJECT"
 pr() { "$GH" pr "$@" --repo "$REPO"; }
 api() { "$GH" api "$@" --hostname "$FORGE"; }
-PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,baseRefName,baseRefOid,headRefName,headRefOid 2>/dev/null)" \
-  || die "cannot resolve pull request '$PR'"
+ERR="$(mktemp "${TMPDIR:-/tmp}/codex-tuner-merge.XXXXXX")" || die "cannot create a temporary file"
+trap 'rm -f "$ERR"' EXIT
+PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid 2>"$ERR")" \
+  || die "cannot resolve pull request '$PR': $(tail -n 1 "$ERR")"
 jq -e '.state == "OPEN" and .isCrossRepository == false' <<< "$PRJSON" >/dev/null \
   || die "expected an open PR in the delivery project"
 jq -e '.isDraft == false' <<< "$PRJSON" >/dev/null || die "the PR is still a draft"
@@ -78,44 +80,46 @@ SPEC_BRANCH="$(spec_field branch)" || die "invalid spec branch"
 [ -n "$SPEC_BRANCH" ] && [ "$SPEC_BRANCH" = "$(jq -r '.headRefName // empty' <<< "$PRJSON")" ] || die "PR source differs from the spec branch"
 HEAD_SHA="$(printf '%s' "$PRJSON" | jq -r '.headRefOid // empty')"
 BASE_REF="$(printf '%s' "$PRJSON" | jq -r '.baseRefName // empty')"
-BASE_OID="$(printf '%s' "$PRJSON" | jq -r '.baseRefOid // empty')"
 [ "$HEAD_SHA" = "$SHA" ] \
   || die "the head of $PR is ${HEAD_SHA:-unknown}, not candidate $SHA"
 [ -n "$BASE_REF" ] && [ "$BASE_REF" = "$SPEC_TARGET" ] \
   || die "the base of $PR is ${BASE_REF:-unknown}, not spec target $SPEC_TARGET"
-[ -n "$BASE_OID" ] || die "cannot read the current base of $PR"
 # The review base stays fixed while the delivery target advances. Both must be in this history.
 [ "$BASE" != "$SHA" ] || die "reviewed base $BASE must be a proper ancestor of the candidate, not the candidate itself"
 git -C "$ROOT" merge-base --is-ancestor "$BASE" "$SHA" 2>/dev/null \
   || die "reviewed base $BASE is not an ancestor of candidate $SHA"
-git -C "$ROOT" cat-file -e "$BASE_OID^{commit}" 2>/dev/null \
-  || git -C "$ROOT" fetch -q "$REMOTE" "$BASE_REF" 2>/dev/null \
-  || die "cannot resolve the current target tip $BASE_OID locally; fetch $BASE_REF and retry"
-git -C "$ROOT" merge-base --is-ancestor "$BASE_OID" "$SHA" 2>/dev/null \
-  || die "the target advanced to $BASE_OID and candidate $SHA does not include it — integrate the target, re-verify affected evidence, obtain approval for the new candidate, then merge"
+# The PR's baseRefOid is the base GitHub recorded, not the target's tip, so the tip is fetched.
+target_tip() {
+  git -C "$ROOT" fetch -q "$REMOTE" "$BASE_REF" 2>"$ERR" \
+    && git -C "$ROOT" rev-parse FETCH_HEAD^{commit} 2>"$ERR" \
+    || die "cannot fetch the target $BASE_REF from $REMOTE: $(tail -n 1 "$ERR")"
+}
+check_target() {
+  local tip
+  tip="$(target_tip)" || exit 1
+  git -C "$ROOT" merge-base --is-ancestor "$tip" "$SHA" 2>/dev/null \
+    || die "the target advanced to $tip and candidate $SHA does not include it — integrate the target, re-verify affected evidence, obtain approval for the new candidate, then merge"
+}
+check_target
 
 
 case "$CI_MODE" in
   required) CI_SELECT="--required"; CI_LABEL="required" ;;
   *)        CI_SELECT="";           CI_LABEL="reported" ;;
 esac
-CHECKS_ERR="$(mktemp "${TMPDIR:-/tmp}/codex-tuner-checks.XXXXXX")" \
-  || die "cannot create a temporary file"
 NONE_REPORTED=""
 # Unquoted on purpose: an empty CI_SELECT must expand to no argument at all, not to an empty one.
 # shellcheck disable=SC2086
-if ! CHECKS="$(pr checks "$PR" $CI_SELECT --json name,bucket 2>"$CHECKS_ERR")"; then
-  if grep -Eq 'no( required)? checks reported' "$CHECKS_ERR"; then
+if ! CHECKS="$(pr checks "$PR" $CI_SELECT --json name,bucket 2>"$ERR")"; then
+  if grep -Eq 'no( required)? checks reported' "$ERR"; then
     NONE_REPORTED=1
     CHECKS='[]'
   elif jq -e 'type == "array" and length > 0 and all(.[]; has("bucket"))' <<< "$CHECKS" >/dev/null 2>&1; then
     : # gh also returns nonzero for pending/failed checks with complete JSON results.
   else
-    rm -f "$CHECKS_ERR"
     die "cannot read $CI_LABEL CI checks for $SHA"
   fi
 fi
-rm -f "$CHECKS_ERR"
 TOTAL="$(jq -er 'if type == "array" then length else error("expected checks") end' <<< "$CHECKS")" || die "invalid CI checks response"
 
 ME="$(api user --jq .login 2>/dev/null)" \
@@ -131,10 +135,10 @@ if [ -n "$DELIVERY" ]; then
     || die "missing verification evidence for $SHA"
 fi
 REVIEWS="$(api "repos/$PROJECT/pulls/$PR/reviews" --paginate --slurp)" || die "cannot read PR review records"
-# Another person's standing request for changes stops the merge: the latest review of each other
-# account that approves, requests changes or is dismissed is that account's standing.
+# An owner's, member's or collaborator's standing request for changes stops the merge: the latest review of
+# each such other account that approves, requests changes or is dismissed is that account's standing.
 OBJECTIONS="$(jq -r --arg me "$ME" '
-  [.[][] | select((.user.login // "") != $me and ((.state // "") | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
+  [.[][] | select((.user.login // "") != $me and ((.author_association // "") | IN("OWNER", "MEMBER", "COLLABORATOR")) and ((.state // "") | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
   | group_by(.user.login) | map(sort_by(.submitted_at // "", .id) | last | select(.state == "CHANGES_REQUESTED") | .user.login)
   | join(", ")' <<< "$REVIEWS")" || die "cannot read PR review records"
 [ -z "$OBJECTIONS" ] \
@@ -177,13 +181,14 @@ else
   [ "${PASSED:-0}" -gt 0 ] 2>/dev/null || die "all $TOTAL $CI_LABEL CI checks on $SHA were skipped, so no CI ran on it. Run an applicable validation workflow on this candidate, or hand it off with CI unproved and merge pending."
 fi
 
-CURRENT_PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,baseRefOid,headRefOid,baseRefName,headRefName 2>/dev/null)" \
-  || die "cannot re-read pull request '$PR' after CI"
-jq -e --arg head "$SHA" --arg base "$BASE_OID" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
-  .headRefOid == $head and .baseRefOid == $base and .baseRefName == $target
+CURRENT_PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,headRefOid,baseRefName,headRefName,reviewDecision,mergeStateStatus 2>"$ERR")" \
+  || die "cannot re-read pull request '$PR' after CI: $(tail -n 1 "$ERR")"
+jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
+  .headRefOid == $head and .baseRefName == $target
   and .headRefName == $branch
   and .state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$CURRENT_PRJSON" >/dev/null \
   || die "PR head or base changed while merge readiness was checked, or the PR is no longer ready"
+check_target
 [ "$(git -C "$ROOT" rev-parse HEAD)" = "$SHA" ] && clean \
   || die "local candidate changed during checks"
 if [ "${REVIEW:-claude}" = claude ]; then
@@ -191,6 +196,10 @@ if [ "${REVIEW:-claude}" = claude ]; then
 fi
 
 if [ -n "$CHECK_ONLY" ]; then
+  DECISION="$(jq -r '"reviewDecision=\(.reviewDecision // "none") mergeStateStatus=\(.mergeStateStatus // "unknown")"' <<< "$CURRENT_PRJSON")"
+  jq -e '.mergeStateStatus != "BLOCKED"' <<< "$CURRENT_PRJSON" >/dev/null \
+    || die "GitHub reports $PR as blocked ($DECISION): a required approval or check is missing"
+  printf 'GitHub: %s\n' "$DECISION"
   printf 'would merge %s (--%s) at %s: required review, public verdict, CI (--ci %s), base, and head are current\n' \
     "$PR" "$STRATEGY" "$SHA" "$CI_MODE"
   exit 0
