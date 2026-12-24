@@ -134,9 +134,10 @@ if [ -n "$DELIVERY" ]; then
 fi
 REVIEWS="$(api "repos/$PROJECT/pulls/$PR/reviews" --paginate --slurp)" || die "cannot read PR review records"
 # An owner's, member's or collaborator's standing request for changes stops the merge: the latest review of
-# each such other account that approves, requests changes or is dismissed is that account's standing.
-OBJECTIONS="$(jq -r --arg me "$ME" '
-  [.[][] | select((.user.login // "") != $me and ((.author_association // "") | IN("OWNER", "MEMBER", "COLLABORATOR")) and ((.state // "") | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
+# each such account that approves, requests changes or is dismissed is that account's standing. The user's own
+# account counts too, since codex-tuner only comments.
+OBJECTIONS="$(jq -r '
+  [.[][] | select(((.author_association // "") | IN("OWNER", "MEMBER", "COLLABORATOR")) and ((.state // "") | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
   | group_by(.user.login) | map(sort_by(.submitted_at // "", .id) | last | select(.state == "CHANGES_REQUESTED") | .user.login)
   | join(", ")' <<< "$REVIEWS")" || die "cannot read PR review records"
 [ -z "$OBJECTIONS" ] \

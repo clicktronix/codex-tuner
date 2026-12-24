@@ -291,6 +291,10 @@ if TEST_OTHER_REVIEWS="[$(review 20 alice CHANGES_REQUESTED 2026-08-30T00:00:00Z
   echo "FAIL another account's request for changes passed" >&2; exit 1
 fi
 grep -q 'alice requested changes on 1' "$T/error"
+if TEST_OTHER_REVIEWS="[$(review 20 tester CHANGES_REQUESTED 2026-08-30T00:00:00Z)]" run_merge 2>"$T/error"; then
+  echo "FAIL the user's own request for changes passed" >&2; exit 1
+fi
+grep -q 'tester requested changes on 1' "$T/error"
 for later in APPROVED DISMISSED; do
   TEST_OTHER_REVIEWS="[$(review 20 alice CHANGES_REQUESTED 2026-08-30T00:00:00Z),$(review 21 alice "$later" 2026-08-30T01:00:00Z)]" run_merge >/dev/null \
     || { echo "FAIL a later $later review did not clear the request for changes" >&2; exit 1; }
@@ -307,8 +311,8 @@ for who in OWNER COLLABORATOR; do
     echo "FAIL a request for changes from a $who passed" >&2; exit 1
   fi
 done
-TEST_OTHER_REVIEWS="[$(review 20 tester CHANGES_REQUESTED 2026-08-30T00:00:00Z),$(review 21 alice CHANGES_REQUESTED 2026-08-30T00:00:00Z),$(review 22 alice COMMENTED 2026-08-30T01:00:00Z),$(review 23 alice APPROVED 2026-08-30T02:00:00Z)]" run_merge >/dev/null \
-  || { echo "FAIL the own account or a comment-only review blocked the merge" >&2; exit 1; }
+TEST_OTHER_REVIEWS="[$(review 21 alice CHANGES_REQUESTED 2026-08-30T00:00:00Z),$(review 22 alice COMMENTED 2026-08-30T01:00:00Z),$(review 23 alice APPROVED 2026-08-30T02:00:00Z)]" run_merge >/dev/null \
+  || { echo "FAIL a comment-only review or a later approval did not clear the request" >&2; exit 1; }
 
 if TEST_HEAD=0000000000000000000000000000000000000000 run_merge 2>"$T/error"; then
   echo "FAIL moved PR head passed" >&2

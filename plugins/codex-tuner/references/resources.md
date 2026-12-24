@@ -68,7 +68,7 @@ bash <plugin-root>/scripts/heavy.sh --weight 2 --label "<repo>: e2e" -- \
 For a **new disposable** test container, the helper creates it with scope/resource labels, records
 its full ID and local daemon identity before starting it, then stops/removes that exact container
 at close. Pass ordinary `docker create` options before IMAGE; ensure ports and names are task-specific.
-The helper never pulls: run `docker pull <image>` first.
+The helper does not pull by default: run `docker pull <image>` first.
 Every form of `--rm`, plus `--label-file` and any `dev.agent-tuner.` label, is refused: the helper
 owns disposal and ownership labels, and `--rm` could drop anonymous volumes:
 
