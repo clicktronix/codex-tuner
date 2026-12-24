@@ -298,6 +298,15 @@ else: print(json.dumps([{'type':'message','role':'user','content':[
         self.assertNotIn('install docs', result.stdout)
         self.assertEqual(owner.read_text(), 'Owner policy.\n')
 
+    def test_doctor_names_the_owner_file_of_linked_instructions(self):
+        owner = self.repo / 'CLAUDE.md'
+        owner.write_text('# Owner\n')
+        (self.repo / 'AGENTS.md').symlink_to('CLAUDE.md')
+        report = self.doctor().stdout
+        line = next(line for line in report.splitlines() if 'agent-rules:' in line)
+        self.assertIn('edit ' + str(owner.resolve()), line)
+        self.assertNotIn('install agent-rules', line)
+
     def test_docs_pointer_unreadable_is_not_absent(self):
         (self.rules / 'sdlc.local.md').symlink_to(self.root / 'missing')
         self.assertEqual(self.doctor().returncode, 1)

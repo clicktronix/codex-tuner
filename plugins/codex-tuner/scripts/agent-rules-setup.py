@@ -126,6 +126,14 @@ def main():
     # "The file needs an edit" is not one state: reporting a late or an older
     # block as MISSING sends the operator looking for text that is already there.
     if args.mode == "check":
+        if target.is_symlink():
+            # Not MISSING or OUTDATED: those lead doctor to suggest an install that refuses a link.
+            problem = {"missing": "is missing", "late": "is not first", "outdated": "differs from this version's"}
+            print(
+                f"SYMLINK {target}: the rule-loading instruction {problem[state]}; "
+                f"edit {target.resolve()}, install does not write through a link; check wrote nothing"
+            )
+            return 1
         print(
             {
                 "missing": "MISSING rule-loading instruction; check wrote nothing",
