@@ -52,7 +52,7 @@ grep -q 'needs review' "$TMP/error"
 if python3 "$GATE" --check-only "$sha" local "$base" nomerge.md 2>"$TMP/error"; then exit 1; fi
 grep -q 'local delivery needs host: local, merge: ff' "$TMP/error"
 if python3 "$GATE" --check-only "$sha" local "$base" nodelivery.md 2>"$TMP/error"; then exit 1; fi
-grep -q 'invalid local delivery scope' "$TMP/error"
+grep -q 'host: local needs delivery: local or merge' "$TMP/error"
 git -C "$TMP/repo-$format" commit --allow-empty -qm advance
 if gate --check-only 2>"$TMP/error"; then echo "FAIL advanced target passed"; exit 1; fi
 grep -q 'the target advanced' "$TMP/error"
@@ -60,6 +60,9 @@ git -C "$TMP/repo-$format" reset -q --hard "$base"
 note "codex-tuner-verdict: APPROVE $sha"
 note "codex-tuner-verified: $sha"
 if gate --check-only 2>"$TMP/error"; then echo "FAIL a marker without a record passed"; exit 1; fi
+grep -q 'missing exact-candidate verification' "$TMP/error"
+note "codex-tuner-verdict: APPROVE $sha"
+if gate --check-only 2>"$TMP/error"; then echo "FAIL another marker stood in for the record"; exit 1; fi
 grep -q 'missing exact-candidate verification' "$TMP/error"
 note "codex-tuner-verified: $sha
 
@@ -71,6 +74,9 @@ note "codex-tuner-verdict: REQUEST_CHANGES $sha"
 if gate --check-only 2>/dev/null; then echo "FAIL stale judgement"; exit 1; fi
 note "codex-tuner-verdict: APPROVE $sha"
 gate --check-only
+unrelated="$(git commit-tree -m unrelated "$(git mktree </dev/null)")"
+if python3 "$GATE" --check-only "$sha" local "$unrelated" "$spec" 2>"$TMP/error"; then echo "FAIL an unrelated review base passed"; exit 1; fi
+grep -q 'not an ancestor' "$TMP/error"
 [ "$(git rev-parse main)" = "$base" ]
 touch "$TMP/repo-$format/personal-edit"
 if gate 2>/dev/null; then echo "FAIL dirty target advanced"; exit 1; fi

@@ -9,7 +9,7 @@ SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 
 die() { printf 'codex-tuner merge: %s\n' "$1" >&2; exit 1; }
 
-# Older specs default to required CI. New contracts bind the mode below.
+# The mode passed must be the spec's; a spec without `ci` means required.
 CHECK_ONLY=""
 CI_MODE=required
 CI_REASON=""
@@ -60,7 +60,7 @@ case "$DELIVERY" in ''|merge) ;; *) [ -n "$CHECK_ONLY" ] || die "spec delivery i
 REVIEW="$(spec_field review)"
 SPEC_CI="$(spec_field ci)"
 REQUESTED_CI="$CI_MODE${CI_REASON:+:$CI_REASON}"
-[ -z "$SPEC_CI" ] || [ "$REQUESTED_CI" = "$SPEC_CI" ] || die "CI mode differs from the spec: got '$REQUESTED_CI', spec has '$SPEC_CI'"
+[ "$REQUESTED_CI" = "${SPEC_CI:-required}" ] || die "CI mode differs from the spec: got '$REQUESTED_CI', spec has '${SPEC_CI:-required}'"
 SPEC_MERGE="$(spec_field merge)"
 [ -z "$SPEC_MERGE" ] || [ "$SPEC_MERGE" = "$STRATEGY" ] || die "strategy differs from the spec"
 
@@ -77,8 +77,8 @@ PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,baseRefName,headR
 jq -e '.state == "OPEN" and .isCrossRepository == false' <<< "$PRJSON" >/dev/null \
   || die "expected an open PR in the delivery project"
 jq -e '.isDraft == false' <<< "$PRJSON" >/dev/null || die "the PR is still a draft"
-SPEC_BRANCH="$(spec_field branch)" || die "invalid spec branch"
-[ -n "$SPEC_BRANCH" ] && [ "$SPEC_BRANCH" = "$(jq -r '.headRefName // empty' <<< "$PRJSON")" ] || die "PR source differs from the spec branch"
+SPEC_BRANCH="$(spec_field branch)"
+[ "$SPEC_BRANCH" = "$(jq -r '.headRefName // empty' <<< "$PRJSON")" ] || die "PR source differs from the spec branch"
 HEAD_SHA="$(printf '%s' "$PRJSON" | jq -r '.headRefOid // empty')"
 BASE_REF="$(printf '%s' "$PRJSON" | jq -r '.baseRefName // empty')"
 [ "$HEAD_SHA" = "$SHA" ] \
@@ -89,20 +89,17 @@ BASE_REF="$(printf '%s' "$PRJSON" | jq -r '.baseRefName // empty')"
 [ "$BASE" != "$SHA" ] || die "reviewed base $BASE must be a proper ancestor of the candidate, not the candidate itself"
 git -C "$ROOT" merge-base --is-ancestor "$BASE" "$SHA" 2>/dev/null \
   || die "reviewed base $BASE is not an ancestor of candidate $SHA"
-# The PR's baseRefOid is the base GitHub recorded, not the target's tip, so the tip is fetched.
-target_tip() {
-  git -C "$ROOT" fetch -q "$REMOTE" "refs/heads/$BASE_REF" 2>"$ERR" \
-    && git -C "$ROOT" rev-parse FETCH_HEAD^{commit} 2>"$ERR" \
-    || die "cannot fetch the target $BASE_REF from $REMOTE: $(reason)"
-}
+# The PR's baseRefOid is the base GitHub recorded, not the target's tip, so the remote is asked. Nothing
+# is fetched: a tip this repository does not have cannot be in the candidate's history.
 check_target() {
   local tip
-  tip="$(target_tip)" || exit 1
+  tip="$(git -C "$ROOT" ls-remote --exit-code "$REMOTE" "refs/heads/$BASE_REF" 2>"$ERR")" \
+    || die "cannot read the target $BASE_REF from $REMOTE: $(reason)"
+  tip="${tip%%[[:space:]]*}"
   git -C "$ROOT" merge-base --is-ancestor "$tip" "$SHA" 2>/dev/null \
     || die "the target advanced to $tip and candidate $SHA does not include it — integrate the target, re-verify affected evidence, obtain approval for the new candidate, then merge"
 }
 check_target
-
 
 case "$CI_MODE" in
   required) CI_SELECT="--required"; CI_LABEL="required" ;;
@@ -189,12 +186,13 @@ jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" 
   and .headRefName == $branch
   and .state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$CURRENT_PRJSON" >/dev/null \
   || die "PR head or base changed while merge readiness was checked, or the PR is no longer ready"
-check_target
 [ "$(git -C "$ROOT" rev-parse HEAD)" = "$SHA" ] && clean \
   || die "local candidate changed during checks"
 if [ "${REVIEW:-claude}" = claude ]; then
   bash "$SCRIPTS/check-review.sh" "$THREAD" "$SHA" "$BASE" "$SPEC" >/dev/null || exit 1
 fi
+# Last, because the checks above take time and --match-head-commit pins only the PR head.
+check_target
 
 if [ -n "$CHECK_ONLY" ]; then
   # GitHub computes mergeability on demand and first answers UNKNOWN.
@@ -205,14 +203,17 @@ if [ -n "$CHECK_ONLY" ]; then
     STATE="$(pr view "$PR" --json reviewDecision,mergeStateStatus 2>"$ERR")" \
       || die "cannot re-read pull request '$PR': $(reason)"
   done
-  DECISION="$(jq -r '"reviewDecision=\(.reviewDecision // "none") mergeStateStatus=\(.mergeStateStatus // "unknown")"' <<< "$STATE")"
+  DECISION="$(jq -r '"reviewDecision=\(.reviewDecision | select(. != null and . != "") // "none") mergeStateStatus=\(.mergeStateStatus // "unknown")"' <<< "$STATE")"
   jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null \
     || die "GitHub has not computed mergeability for $PR yet ($DECISION); retry"
-  jq -e '.mergeStateStatus != "BLOCKED"' <<< "$STATE" >/dev/null \
-    || die "GitHub reports $PR as BLOCKED ($DECISION): an approval, a check or another branch rule is missing; a merge-queue branch can read BLOCKED too"
   printf 'GitHub: %s\n' "$DECISION"
-  printf 'would merge %s (--%s) at %s: required review, public verdict, CI (--ci %s), base, and head are current\n' \
-    "$PR" "$STRATEGY" "$SHA" "$CI_MODE"
+  RESULT="would merge"
+  if jq -e '.mergeStateStatus == "BLOCKED"' <<< "$STATE" >/dev/null; then
+    printf 'GitHub blocks %s: it waits for an approval, a check, another branch rule or the merge queue\n' "$PR"
+    RESULT="codex-tuner checks passed for"
+  fi
+  printf '%s %s (--%s) at %s: required review, public verdict, CI (--ci %s), base, and head are current\n' \
+    "$RESULT" "$PR" "$STRATEGY" "$SHA" "$CI_MODE"
   exit 0
 fi
 

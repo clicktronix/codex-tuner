@@ -52,14 +52,12 @@ def merge(args):
     require(args.sha == head and not dirty(), 'expected clean candidate HEAD')
     require(re.fullmatch(r'[0-9a-f]+', args.base) and len(args.base) == len(head), 'expected full base SHA')
     spec = read_spec(head, args.spec)
-    require(spec.get('host') == 'local' and spec.get('merge') == 'ff' and spec.get('ci', '').startswith('none:')
-            and spec['ci'][5:].strip(), 'local delivery needs host: local, merge: ff and ci: none:<reason>')
-    require(spec.get('delivery') in ('merge', 'local'), 'invalid local delivery scope')
+    require(spec.get('host') == 'local' and spec.get('merge') == 'ff' and spec.get('ci', '').startswith('none:'),
+            'local delivery needs host: local, merge: ff and ci: none:<reason>')
     require(spec['delivery'] == 'merge' or args.check_only, 'local merge is reserved')
     require(spec.get('review') in ('claude', 'local'), 'local merge needs review: claude or local')
     git('check-ref-format', '--branch', spec['target'])
-    require(spec['target'] != spec['branch'] and git('symbolic-ref', '--short', 'HEAD') == spec['branch'],
-            'candidate must be on the task branch')
+    require(git('symbolic-ref', '--short', 'HEAD') == spec['branch'], 'candidate must be on the task branch')
     target = 'refs/heads/' + spec['target']
     old = git('rev-parse', '--verify', target)
     require(args.base != args.sha, 'review needs a proper comparison base')

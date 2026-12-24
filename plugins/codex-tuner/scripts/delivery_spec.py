@@ -50,8 +50,14 @@ def read_spec(sha, name):
         raise ValueError('merge: ff needs host: local')
     if not fields.get('branch'):
         raise ValueError('spec must name the task branch')
-    if fields.get('host') == 'local' and fields.get('delivery') == 'merge':
-        # What the local gate requires, so an approved contract does not fail there.
+    # What a gate would refuse after review is refused here, so an approved contract does not fail there.
+    if fields['branch'] == fields['target']:
+        raise ValueError('target and task branch must differ')
+    if fields.get('host') == 'pending' and fields.get('delivery') in ('draft', 'pr', 'merge'):
+        raise ValueError('host: pending cannot deliver draft, pr or merge: settle the host before review')
+    if fields.get('host') == 'local' and fields.get('delivery') not in ('local', 'merge'):
+        raise ValueError('host: local needs delivery: local or merge')
+    if fields.get('host') == 'local' and fields['delivery'] == 'merge':
         if 'review' not in fields:
             raise ValueError('local merge needs review: claude or local')
         if fields.get('merge') != 'ff':

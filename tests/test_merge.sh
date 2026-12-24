@@ -26,6 +26,9 @@ export CODEX_HOME="$T/codex-home"
     { cat docs/spec.md; printf '%s: one\n%s: two\n' "$field" "$field"; } > "docs/dupe-$field.md"
   done
   cp docs/spec.md 'docs/План работы.md'
+  { cat docs/spec.md; printf 'ci: any\n'; } > docs/any.md
+  { cat docs/spec.md; printf 'ci: none:manual\n'; } > docs/none.md
+  { cat docs/spec.md; printf 'ci: none:manual runner, minutes are paid\n'; } > docs/paid.md
   { cat docs/spec.md; printf 'merge: squash\nci: any — all reported checks on the candidate\n'; } > docs/legacy.md
   printf '# Spec\n\n## Delivery\ntarget: main\nbranch: task\nhost: github\ndelivery: draft\nreview: local\nmerge: squash\nci: required\n' > docs/draft.md
   printf '# Spec\n\n## Delivery\ntarget: main\nbranch: task\nhost: github\nreview: claude\nmerge: squash\nci: none:no hosted runner — tests run locally\n' > docs/dash.md
@@ -52,24 +55,31 @@ git -C "$REPO" branch base-tip "$BASE"
 REAL_GIT="$(command -v git)"
 cat > "$BIN/git" <<SH
 #!/usr/bin/env bash
-# Only fetch is redirected: "origin <target>" becomes the fixture and the target the test serves.
-args=("\$@"); ref="\${TEST_TARGET:-base-tip}"; fetching=""
+# Only remote reads are redirected: "origin <target>" becomes the fixture and the target the test serves.
+args=("\$@"); ref="\${TEST_TARGET:-base-tip}"; reading=""
 for i in "\${!args[@]}"; do
-  if [ "\$fetching" ]; then
+  if [ "\$reading" ]; then
     case "\${args[i]}" in origin) args[i]="$REPO" ;; main) args[i]="\$ref" ;; refs/heads/main) args[i]="refs/heads/\$ref" ;; esac
-  elif [ "\${args[i]}" = fetch ]; then
-    fetching=1
-    n=0; [ ! -f "$T/fetch-count" ] || n="\$(cat "$T/fetch-count")"; n=\$((n + 1)); echo "\$n" > "$T/fetch-count"
+  elif [ "\${args[i]}" = fetch ] || [ "\${args[i]}" = ls-remote ]; then
+    reading="\${args[i]}"
+    n=0; [ ! -f "$T/read-count" ] || n="\$(cat "$T/read-count")"; n=\$((n + 1)); echo "\$n" > "$T/read-count"
     if [ "\${TEST_MOVE_BASE_AFTER_CHECK:-}" = 1 ] && [ "\$n" -gt 1 ]; then ref=advanced; fi
+    [ ! -f "$T/advanced-during-review" ] || ref=advanced
   fi
 done
-exec "$REAL_GIT" "\${args[@]}"
+"$REAL_GIT" "\${args[@]}"; rc=\$?
+# Another process in this worktree fetches between a read and its use.
+if [ "\$reading" = fetch ] && [ "\${TEST_FOREIGN_FETCH:-}" = 1 ]; then
+  printf '%s\t\tbranch task\n' "\$TEST_SHA" > "$REPO/.git/FETCH_HEAD"
+fi
+exit "\$rc"
 SH
 chmod +x "$BIN/git"
 
 cat > "$REVIEWER/scripts/review-state.sh" <<'SH'
 #!/usr/bin/env bash
 [ -z "${TEST_REVIEW_FAIL:-}" ] || exit 1
+[ -z "${TEST_REVIEW_ADVANCES:-}" ] || touch "$TEST_REVIEW_ADVANCES"
 printf 'CODEX_CC_REQUIRED_REVIEW APPROVE thread=%s head=%s tree=%s fingerprint=%064d base_sha=%s spec_path=%s\n' "$2" "$TEST_SHA" "${TEST_TREE:-$(git rev-parse HEAD^{tree})}" 0 "$TEST_BASE" "${TEST_MARKER_SPEC:-docs/spec.md}"
 SH
 chmod +x "$REVIEWER/scripts/review-state.sh"
@@ -105,7 +115,11 @@ case "$1 $2" in
     if [ -n "${TEST_UNKNOWN_UNTIL:-}" ] && [ "$count" -gt 1 ] && [ "$count" -le "$TEST_UNKNOWN_UNTIL" ]; then state=UNKNOWN; fi
     target="${TEST_PR_BASE_REF:-main}"
     if [ "${TEST_RETARGET_AFTER_CHECK:-}" = 1 ] && [ "$count" -gt 1 ]; then target=other; fi
-    printf '{"state":"OPEN","isDraft":%s,"isCrossRepository":false,"baseRefName":"%s","baseRefOid":"%s","headRefName":"task","headRefOid":"%s","reviewDecision":"%s","mergeStateStatus":"%s"}\n' "${TEST_DRAFT:-false}" "$target" "$base" "$head" "${TEST_REVIEW_DECISION:-APPROVED}" "$state"
+    fields=""; previous=""
+    for argument in "$@"; do [ "$previous" != --json ] || fields="$argument"; previous="$argument"; done
+    # Like gh, answer only the fields that were asked for.
+    printf '{"state":"OPEN","isDraft":%s,"isCrossRepository":false,"baseRefName":"%s","baseRefOid":"%s","headRefName":"task","headRefOid":"%s","reviewDecision":"%s","mergeStateStatus":"%s"}\n' "${TEST_DRAFT:-false}" "$target" "$base" "$head" "${TEST_REVIEW_DECISION-APPROVED}" "$state" |
+      jq -c --arg fields "$fields" 'with_entries(select(.key as $key | $fields | split(",") | index($key)))'
     ;;
   'api repos/team/repo/issues/1/comments')
     sha="$TEST_SHA"
@@ -154,7 +168,7 @@ chmod +x "$BIN/gh"
 # Leading arguments are flags placed before --check-only, so a test can pass --ci <mode>.
 # TEST_CAND overrides the candidate SHA (default: the fixture's original candidate).
 run_merge() {
-  rm -f "$T/pr-view-count" "$T/fetch-count"
+  rm -f "$T/pr-view-count" "$T/read-count" "$T/advanced-during-review"
   local cand="${TEST_CAND:-$SHA}"
   (cd "$REPO" && PATH="$BIN:$PATH" TEST_SHA="$cand" TEST_BASE="${TEST_REVIEW_BASE:-$BASE}" \
     TEST_PR_VIEW_COUNT="$T/pr-view-count" \
@@ -183,7 +197,16 @@ if TEST_NO_CHECKS=1 run_merge 2>"$T/error"; then
 fi
 grep -q 'absent CI is unproven CI' "$T/error"
 
+# A spec without ci: means required: the caller cannot choose or waive the mode.
+for mode in any none:manual; do
+  if TEST_NO_CHECKS=1 TEST_LOCAL_CI=1 run_merge --ci "$mode" 2>"$T/error"; then
+    echo "FAIL a spec without ci: accepted --ci $mode" >&2; exit 1
+  fi
+  grep -q "CI mode differs from the spec: got '$mode', spec has 'required'" "$T/error"
+done
+
 # --ci any: every reported check, at least one, queried WITHOUT --required.
+export TEST_SPEC=docs/any.md TEST_MARKER_SPEC=docs/any.md
 output="$(run_merge --ci any)"
 printf '%s' "$output" | grep -q 'CI (--ci any)'
 if grep -q -- '--required' "$T/checks-argv"; then
@@ -201,10 +224,12 @@ fi
 grep -q 'reported checks are not passing' "$T/error"
 
 # --ci none:<reason>: only with zero reported checks AND an exact-SHA local-CI comment.
+TEST_SPEC=docs/paid.md TEST_MARKER_SPEC=docs/paid.md
 output="$(TEST_NO_CHECKS=1 TEST_LOCAL_CI=1 run_merge --ci 'none:manual runner, minutes are paid' 2>"$T/error")"
 printf '%s' "$output" | grep -q 'CI (--ci none)'
 grep -q 'merging under a recorded waiver: manual runner, minutes are paid' "$T/error"
 grep -q 'local verification claimed on the pull request: codex-tuner-local-ci:' "$T/error"
+TEST_SPEC=docs/none.md TEST_MARKER_SPEC=docs/none.md
 if TEST_NO_CHECKS=1 run_merge --ci none:manual 2>"$T/error"; then
   echo "FAIL --ci none passed without a local-CI record" >&2
   exit 1
@@ -229,6 +254,7 @@ if TEST_CHECK_BUCKET=fail TEST_LOCAL_CI=1 run_merge --ci none:manual 2>"$T/error
   exit 1
 fi
 grep -q 'never CI that ran' "$T/error"
+unset TEST_SPEC TEST_MARKER_SPEC
 
 # Mode grammar and flag placement.
 if run_merge --ci none 2>"$T/error"; then
@@ -307,18 +333,26 @@ if TEST_TARGET=advanced run_merge 2>"$T/error"; then
   exit 1
 fi
 grep -q 'does not include it' "$T/error"
+if TEST_TARGET=advanced TEST_FOREIGN_FETCH=1 run_merge 2>"$T/error"; then
+  echo "FAIL another process's fetch hid an advanced target" >&2
+  exit 1
+fi
+grep -q 'does not include it' "$T/error"
 # gh's own reason for a failed read reaches the user, not a guess about forks.
 if TEST_PR_VIEW_ERROR='Unknown JSON field: "reviewDecision"\nAvailable fields:\n  url' run_merge 2>"$T/error"; then
   echo "FAIL a failed pull request read passed" >&2; exit 1
 fi
 grep -q 'cannot resolve pull request .1.: Unknown JSON field: "reviewDecision"$' "$T/error"
-# GitHub's own verdict on mergeability is shown, and a preflight does not call a blocked PR mergeable.
+# GitHub's own verdict on mergeability is shown. A PR that only GitHub blocks passed the plugin's checks,
+# and the preflight says both without calling it mergeable.
 printf '%s' "$(run_merge)" | grep -q 'reviewDecision=APPROVED mergeStateStatus=CLEAN'
-if TEST_REVIEW_DECISION=REVIEW_REQUIRED TEST_MERGE_STATE=BLOCKED run_merge 2>"$T/error"; then
-  echo "FAIL a blocked PR passed the preflight" >&2; exit 1
-fi
-grep -q 'BLOCKED' "$T/error"; grep -q 'REVIEW_REQUIRED' "$T/error"
-grep -q 'merge-queue' "$T/error" || { echo "FAIL the BLOCKED message ignores merge queues" >&2; exit 1; }
+printf '%s' "$(TEST_REVIEW_DECISION= run_merge)" | grep -q 'reviewDecision=none '
+output="$(TEST_REVIEW_DECISION=REVIEW_REQUIRED TEST_MERGE_STATE=BLOCKED run_merge)" \
+  || { echo "FAIL a PR waiting only on GitHub failed the preflight" >&2; exit 1; }
+printf '%s' "$output" | grep -q 'reviewDecision=REVIEW_REQUIRED mergeStateStatus=BLOCKED'
+printf '%s' "$output" | grep -q 'codex-tuner checks passed'
+printf '%s' "$output" | grep -q 'merge queue'
+if printf '%s' "$output" | grep -q 'would merge'; then echo "FAIL a blocked PR reported as mergeable" >&2; exit 1; fi
 # GitHub computes mergeability on demand: UNKNOWN is read again, and never reported as mergeable.
 TEST_UNKNOWN_UNTIL=2 run_merge >/dev/null || { echo "FAIL a state that settled on the second read was refused" >&2; exit 1; }
 if TEST_UNKNOWN_UNTIL=9 run_merge 2>"$T/error"; then
@@ -337,7 +371,13 @@ if TEST_TARGET=no-such-branch run_merge 2>"$T/error"; then
   echo "FAIL an unfetchable target passed" >&2
   exit 1
 fi
-grep -q 'cannot fetch the target main from origin' "$T/error"
+grep -q 'cannot read the target main from origin' "$T/error"
+
+if TEST_REVIEW_ADVANCES="$T/advanced-during-review" run_merge 2>"$T/error"; then
+  echo "FAIL a target that advanced during the review check passed" >&2
+  exit 1
+fi
+grep -q 'the target advanced to' "$T/error"
 
 if TEST_PR_BASE_REF=develop run_merge 2>"$T/error"; then
   echo "FAIL PR base branch outside the spec passed" >&2
@@ -368,6 +408,7 @@ done
 # A skipped check (a job whose `if:` was false) counts neither way, as on GitHub; at least one
 # selected check must pass, and pending, failed or cancelled ones still block.
 for mode in required any; do
+  if [ "$mode" = any ]; then export TEST_SPEC=docs/any.md TEST_MARKER_SPEC=docs/any.md; fi
   output="$(TEST_CHECKS_JSON='[{"name":"test","bucket":"pass"},{"name":"deploy-docs","bucket":"skipping"}]' run_merge --ci "$mode")" \
     || { echo "FAIL a pass plus a skipped $mode check did not merge" >&2; exit 1; }
   printf '%s' "$output" | grep -q "CI (--ci $mode)"
@@ -380,6 +421,7 @@ for mode in required any; do
   fi
   grep -q '1 of 2 .* checks are not passing' "$T/error"
 done
+unset TEST_SPEC TEST_MARKER_SPEC
 
 if TEST_CHECK_BUCKET=pending TEST_CHECK_RC=8 run_merge 2>"$T/error"; then
   echo "FAIL gh pending response passed"; exit 1

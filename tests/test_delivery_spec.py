@@ -44,7 +44,24 @@ class ReadSpecTest(unittest.TestCase):
         self.assertEqual(self.read(GOOD.replace("ci: required", "ci: " + reason))["ci"], reason)
 
     def test_local_fast_forward_is_read(self):
-        self.read("target: main\nbranch: task\nhost: local\nmerge: ff\nci: none:offline\n")
+        self.read("target: main\nbranch: task\nhost: local\ndelivery: local\nmerge: ff\nci: none:offline\n")
+
+    def test_a_local_contract_needs_a_local_delivery_scope(self):
+        local = "target: main\nbranch: task\nhost: local\n"
+        for delivery in ("", "delivery: draft\n", "delivery: pr\n"):
+            with self.subTest(delivery=delivery):
+                self.refused(local + delivery, "host: local needs delivery: local or merge")
+
+    def test_a_pending_host_cannot_deliver_to_it(self):
+        pending = "target: main\nbranch: task\nhost: pending\n"
+        for delivery in ("draft", "pr", "merge"):
+            with self.subTest(delivery=delivery):
+                self.refused(pending + "delivery: " + delivery + "\n", "host: pending")
+        self.read(pending)
+        self.read(pending + "delivery: local\n")
+
+    def test_the_target_is_not_the_task_branch(self):
+        self.refused(GOOD.replace("branch: task", "branch: main"), "must differ")
 
     def test_unknown_merge_or_ci_mode_is_refused(self):
         self.refused(GOOD.replace("squash", "rebase"), "invalid merge")
