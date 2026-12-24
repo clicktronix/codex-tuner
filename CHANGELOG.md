@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/clicktronix/codex-tuner/compare/v0.10.0...v0.11.0) (2026-12-24)
+
+
+### Features
+
+* **run:** check the delivery contract before review and the real target before the merge ([#34](https://github.com/clicktronix/codex-tuner/issues/34)) ([6706a29](https://github.com/clicktronix/codex-tuner/commit/6706a29d126fe6f299288e4ed136bddb3dd48af8))
+
 ## [0.10.0](https://github.com/clicktronix/codex-tuner/compare/v0.9.0...v0.10.0) (2026-12-16)
 
 
