@@ -32,5 +32,5 @@ env CODEX_HOME="$TASK_CODEX_PROFILE" codex plugin add codex-tuner@codex-tuner --
 env CODEX_HOME="$TASK_CODEX_PROFILE" codex debug prompt-input x
 ```
 
-The input must list exactly the five codex-tuner skills above. This checks discovery
-without calling a model. The setup and observation tests exercise the helpers.
+The input must list `deep-review`, `run`, `spec` and `verify`; `setup` is explicit-only. This checks
+discovery without calling a model. The setup and observation tests exercise the helpers.
