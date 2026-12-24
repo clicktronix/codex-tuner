@@ -2,7 +2,7 @@
 """Check and fast-forward an authorized local target to a verified candidate."""
 import argparse
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
@@ -32,6 +32,17 @@ def has_record(notes, marker):
             if not record.startswith('codex-tuner-'):
                 return True
     return False
+
+
+def overwritten(old, new, worktree):
+    """Untracked files, ignored ones included, that a fast-forward to `new` would replace."""
+    def listed(*args, cwd=None):
+        return [PurePosixPath(name) for name in git(*args, cwd=cwd).split('\0') if name]
+
+    added = set(listed('diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', old, new))
+    folders = {folder for path in added for folder in path.parents}
+    return [str(path) for path in listed('ls-files', '-z', '--others', cwd=worktree)
+            if path in folders or added & {path, *path.parents}]
 
 
 def merge(args):
@@ -77,11 +88,14 @@ def merge(args):
     if worktree:
         require(not dirty(worktree) and git('symbolic-ref', 'HEAD', cwd=worktree) == target
                 and git('rev-parse', 'HEAD', cwd=worktree) == old, 'target worktree changed or is dirty')
+        lost = overwritten(old, args.sha, worktree)
+        require(not lost, f'the candidate would overwrite files that are not tracked in {worktree}: '
+                + ', '.join(lost))
     if args.check_only:
         print(f'would fast-forward {target} from {old} to {args.sha}')
         return
     if worktree:
-        git('merge', '--ff-only', args.sha, cwd=worktree)
+        git('merge', '--ff-only', '--no-overwrite-ignore', args.sha, cwd=worktree)
     else:
         git('update-ref', target, args.sha, old)
     require(git('rev-parse', target) == args.sha, 'target moved after merge')

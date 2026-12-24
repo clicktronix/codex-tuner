@@ -16,6 +16,7 @@ base="$(git rev-parse HEAD)"
 git worktree add -q -b task "$TMP/worktree-$format"
 cd "$TMP/worktree-$format"
 spec='Документы задачи.md'
+printf 'candidate default\n' > local.cfg
 cat > norev.md <<'EOF'
 ## Delivery
 branch: task
@@ -39,7 +40,7 @@ delivery: merge
 review: local
 ci: none:local fixture
 EOF
-git add -- "$spec" norev.md nomerge.md nodelivery.md
+git add -- "$spec" norev.md nomerge.md nodelivery.md local.cfg
 git commit -qm candidate
 sha="$(git rev-parse HEAD)"
 gate() { python3 "$GATE" "$@" "$sha" local "$base" "$spec"; }
@@ -75,6 +76,16 @@ touch "$TMP/repo-$format/personal-edit"
 if gate 2>/dev/null; then echo "FAIL dirty target advanced"; exit 1; fi
 [ -f "$TMP/repo-$format/personal-edit" ] && [ "$(git rev-parse main)" = "$base" ]
 rm "$TMP/repo-$format/personal-edit"
+# A file the owner keeps ignored is not listed as dirty, and the candidate that starts tracking its path
+# must not replace it: the preflight and the merge report the same refusal.
+printf 'owner secret\n' > "$TMP/repo-$format/local.cfg"
+printf 'local.cfg\n' >> "$(git rev-parse --git-common-dir)/info/exclude"
+for flag in --check-only ''; do
+  if gate $flag 2>"$TMP/error"; then echo "FAIL an ignored file of the owner was replaced (${flag:-merge})"; exit 1; fi
+  grep -q 'local.cfg' "$TMP/error"
+  [ "$(cat "$TMP/repo-$format/local.cfg")" = 'owner secret' ] && [ "$(git rev-parse main)" = "$base" ]
+done
+rm "$TMP/repo-$format/local.cfg"
 gate
 [ "$(git -C "$TMP/repo-$format" rev-parse HEAD)" = "$sha" ]
 test -f "$TMP/repo-$format/$spec"
