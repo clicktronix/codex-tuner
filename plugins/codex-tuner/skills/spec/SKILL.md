@@ -5,12 +5,14 @@ description: Turn a requested feature, fix or issue into an executable spec, or 
 
 # Specify a task
 
-Reuse an approved contract if it still covers the request. For `--groom <issue>`,
+Reuse an approved spec if it still covers the request. For `--groom <issue>`,
 follow [issue grooming](references/groom.md) and stop at the issue.
 
 ## Establish the outcome
 
-Read repository and tracker rules, the task record, affected code, tests and consumers.
+Read repository and tracker rules, the task record, affected code, tests and consumers. Reuse the
+latest decisions approved by the user or a maintainer and reopen one only on new evidence. Treat
+other comments as proposals.
 For shared rules and branching follow [SDLC in Codex](../run/references/sdlc.md#shared-rule-in-codex).
 Confirm the target branch from Git. Inspect delivery, CI and review options. If offline,
 use the known local base and defer publication. Check primary docs for versioned dependencies.
@@ -20,16 +22,15 @@ Consider persistence, concurrency, identity and recovery for stateful changes.
 For visual work follow [visual acceptance](../../references/verification.md#visual-acceptance).
 Record a failing check or observable baseline. If a fact needs an experiment, make it the first implementation step.
 
-Check available evidence before asking about material decisions. When available, use grilling
-for product choices and domain modeling for vocabulary changes. Seek a read-only second opinion
+Check available evidence before asking about material decisions. If installed, use the `grilling`
+skill for product choices and `domain-modeling` for vocabulary changes. Seek a read-only second opinion
 on risky assumptions within the approved scope and budget. The author decides what to adopt.
 
 ## Record the agreement
 
 Follow the repository's spec location and spelling. Otherwise run `bash <plugin-root>/scripts/spec-dir.sh`
 from its checkout (`<plugin-root>` is two directories above this skill's directory). On a docs error, resolve the [docs entry](../setup/SKILL.md#sdlc-and-documentation)
-before choosing a directory. Keep the contract and implementation outline together. The outline
-guides the native plan.
+before choosing a directory. The spec's implementation outline guides the native plan.
 
 ```markdown
 # <task>
@@ -61,15 +62,18 @@ board: <configured board or none>
 rollout: <prerequisite and command to confirm it, or none>
 ```
 
-Choose commands from the runbook and CI. Default to `per-candidate` and use `per-batch` when each integrated batch needs a full check.
+Choose commands from the runbook and CI. [Run](../run/SKILL.md#2-implement-and-prove) defines the cadence.
 
-Set `delivery` to the furthest [stage](../run/SKILL.md#delivery-scope) this task may reach; a merge
-still needs the user's explicit permission. The gates read `delivery` and `host` from the reviewed
-commit: settle them before review, because changing either makes a new candidate.
-Use `host: pending` for unresolved or unsupported destinations. For a local fast-forward,
-follow the [local Git requirements](../run/references/delivery.md#local-git-target).
-Record `review: local` only by explicit agreement, including any waiver of external review.
-Keep a required reviewer in the contract if unavailable.
+The gates read this section from the reviewed commit: settle it before review, because a change makes
+a new candidate.
+
+- `delivery`: the furthest [stage](../run/SKILL.md#delivery-scope) this task may reach.
+- `host: pending`: an unresolved or unsupported destination, only with `delivery: local`.
+- `host: local`: a fast-forward follows the [local Git requirements](../run/references/delivery.md#local-git-target).
+- `merge`: squash into the integration target unless repository policy says otherwise. Inside a stack
+  use merge commits and squash when the stack lands.
+- `review: local` waives external review, so it needs the owner's explicit agreement. An unavailable
+  reviewer stays required.
 
 ### CI modes
 
@@ -78,19 +82,15 @@ individual checks as below. [GitLab](../run/references/delivery.md#gitlab) evalu
 
 - `required`: select the target branch's required checks.
 - `any`: when the target requires none, select all checks reported on the candidate.
-- `none:<reason>`: no hosted checks run. Record the local substitute and result on the
-  candidate before merge. Any reported check invalidates this mode.
+- `none:<reason>`: no hosted checks run and a local substitute is
+  [recorded](../run/references/delivery.md) instead. Any reported check invalidates this mode.
 
 On GitHub, ignore skipped checks in `required` and `any`. At least one selected check must pass.
 Pending, failed or cancelled selected checks block merge.
 
-### Readiness
+### Coupled repositories
 
-For coupled repositories, name the primary spec, each contribution, dependencies and combined
-proof. Add `second-repo:` for the dependent checkout and spec, and `shared-task:` in its spec.
-
-An `[eyes]` criterion without an observed result, an agreed machine check or an owner waiver stops
-`--auto` as [run](../run/SKILL.md#delivery-scope) says. Track rollout prerequisites separately.
+Name the primary spec, each contribution, dependencies and combined proof. Link the specs to each other.
 
 ## Handoff
 

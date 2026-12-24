@@ -8,16 +8,15 @@ for branch safety. Preserve stricter repository policy.
 
 ## Tracker and boards
 
-Use the task contract's tracker and write permissions. `tracker: none` keeps the task in its spec.
+Use the spec's tracker and write permissions. `tracker: none` keeps the task in its spec.
 Existing local issue stores, GitLab and GitHub keep their own procedures. Phases reviewed separately
 may share a parent issue; the implemented sub-issue owns the branch and PR/MR.
 
-When to skip the board and which status follows which event: the board rule in
-`.claude/rules/sdlc.md`, or the [shared template](../../../assets/sdlc/rule.template.md) when it is missing. In addition:
+The board line of the [shared template](../../../assets/sdlc/rule.template.md#pull-requests) says when to
+skip the board and which status follows which event; the repository's rule only overrides it. In addition:
 
-- Record the previous status before changing it.
-- At spec approval, ensure the issue and any parent epic have cards. Set an unset Priority only to
-  an approved value.
+- At spec approval, add missing cards for the issue and its parent epic, and set Todo where the status
+  is unset. Set an unset Priority only to an approved value.
 - At work start also move any unstarted parent to In Progress.
 
 Pass explicit limits to `gh project list`, `field-list`, and `item-list`. Cache stable field and
@@ -26,26 +25,21 @@ board update and continue available work. After merge, report any pending board 
 
 ## Verification and plans
 
-Use [candidate CI modes](../../spec/SKILL.md#ci-modes). A pending or paused check is not absent CI. Under
-`none:<reason>`, record the local substitute as [delivery routes](delivery.md) describe.
+Use [candidate CI modes](../../spec/SKILL.md#ci-modes). A pending or paused check is not absent CI.
 
-After a formatter or autofix, read its diff and rerun affected checks. Determine whether a defect is
-pre-existing from reachability and the task-base diff. Include untracked files and consumers in review.
-For audits, map the requested scope to examined areas and evidence in the existing report; name gaps.
+After a formatter or autofix, read its diff and rerun affected checks. Include untracked files and
+consumers in review.
 
-Keep the repository's spec/archive convention and link existing issues when authorized. If a PR
-archives its spec, move it before pinning review. A local handoff keeps the working spec in place.
+Keep the repository's spec/archive convention and link existing issues when authorized. A local
+handoff keeps the working spec in place.
 
 ## Merge and cleanup
 
 Use [task resources](../../../references/resources.md) for previews and services, including when no
-merge is authorized. The owner's delivery contract governs each route.
+merge is authorized.
 
-- Squash a feature into the integration target unless repository policy says otherwise. Preserve
-  ancestry with merge commits inside a stack; squash when the stack lands.
 - Observe the forge's merged state and literal target. For a local fast-forward, confirm that target
-  now names the candidate. Synchronize only the relevant hosted target.
-- Before removing an owned clean worktree or branch, confirm its tip still equals the delivered
-  head. Preserve later commits and unrelated changes. Squash evidence comes from the forge's merged
-  head. Keep draft and local handoff branches available.
+  now names the candidate.
+- Remove an owned worktree or branch only when its tip equals the head that was merged and
+  `git status --ignored` shows nothing worth keeping. Keep draft and local handoff branches available.
 - A merged branch is finished. Put new work on a fresh branch rather than rebasing squashed history.

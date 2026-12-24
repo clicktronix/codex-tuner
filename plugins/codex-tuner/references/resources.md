@@ -31,9 +31,9 @@ that daemonizes into another session needs its own lifecycle and stays outside t
 Every check using these services runs through `check` with the **same scope**, including consumers
 in another agent. Its supervisor holds a kernel lease until the command and its process group finish,
 even if the calling tool process dies. Close records the request and defers while any lease is held;
-the final check retries cleanup. An interrupt of the caller does
-not cancel detached verification: report its scope, and use the repository's cancellation mechanism
-only when cancellation is authorized.
+the final check retries cleanup. An interrupt of the caller does not cancel a `check`, which keeps its
+heavy.sh slot until it ends: report its scope, and use the repository's cancellation mechanism only
+when cancellation is authorized.
 
 ## Concurrent tasks
 
@@ -41,22 +41,20 @@ Before reusing a branch or checkout, inspect `git worktree list --porcelain`, it
 
 ## Heavy checks
 
-A full build, the full test suite, an e2e suite, a container start and a whole-project type check or
-lint that takes longer than seconds run through the machine's slots. `scripts/heavy.sh` is the same file as cc-tuner's, so both plugins share one queue:
+A full build, the full test suite, an e2e suite, and a whole-project type check or lint that takes a
+minute or more run through the machine's slots, which cc-tuner shares:
 
 ```bash
 bash <plugin-root>/scripts/heavy.sh --weight <w> --label "<repo>: <what>" --log <file> -- <runner>
 ```
 
 An e2e suite takes `--weight 2`; any other takes the default weight 1.
-Capacity follows the machine's RAM and waiters start in arrival order, so the call may wait. Start
-it as a background job, keep working, then wait on that job for its result. The exit code is the
-runner's; `--log` keeps its whole output in a file (in the task's scratch directory, outside the checkout) and prints the end, so a failure is read again
-without a second run. heavy.sh's own refusals exit 64. The helper itself waits out critical
-memory pressure, and `warn` only behind another heavy check, within a bound. Carry into the report every output line that starts with
-`heavy.sh: started under memory pressure`, `heavy.sh: memory pressure not measured` or
-`heavy.sh: started without a slot`: a failure in that run may be the machine, not the code. A line that starts with
-`heavy.sh: memory pressure warn` needs no mention. Do not stop another task's work to free a slot.
+Start it in the background, keep working, then read the result of that same job. The exit code is the
+runner's; 64 means heavy.sh refused. `--log` keeps the whole output in a file; put it in the task's
+scratch directory, outside the checkout. Report any line starting
+`heavy.sh: started without a slot`, `heavy.sh: started under memory pressure` or
+`heavy.sh: memory pressure not measured`: that failure may be the machine, not the code. Do not stop
+another task's work to free a slot.
 
 For a heavy check using a scope, `check` goes inside the slot:
 
@@ -64,8 +62,6 @@ For a heavy check using a scope, `check` goes inside the slot:
 bash <plugin-root>/scripts/heavy.sh --weight 2 --label "<repo>: e2e" -- \
   python3 <plugin-root>/scripts/resources.py check <scope> -- <e2e-runner>
 ```
-
-Interrupting heavy.sh leaves the check running, and it keeps the slot until it ends.
 
 ## Disposable test containers
 
@@ -95,9 +91,8 @@ lifecycle event or SIGKILL is not a cleanup guarantee.
 If the user explicitly wants a preview left running, `retain <scope>` exempts it from automatic
 session cleanup. Report its scope, URL and `close <scope>` command. Otherwise report `closed`,
 `deferred: active checks`, or the concrete cleanup failure; TERM-resistant processes are preserved
-and reported. Retained or deferred work is not reclaimed memory. If `close` reports
-`process lifetime unknown` or `Connection refused`, the supervisor is gone: check whether the service
-still runs, report it, and do not retry `close`.
+and reported. If `close` reports `process lifetime unknown` or
+`Connection refused`, the supervisor is gone: check whether the service still runs, report it, and do not retry `close`.
 
 Client-managed MCP transports belong to the client. Leave them to its supported disconnect/reload
 and session lifecycle; never kill cohorts by cwd, start time, age or port. A dedicated MCP server
