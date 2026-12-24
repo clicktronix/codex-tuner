@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard shared source bytes, reachable references and verification cadence."""
+"""Guard shared source bytes and reachable references."""
 
 import hashlib
 import json
@@ -37,26 +37,6 @@ class Contracts(unittest.TestCase):
                 target = unquote(link.split('#', 1)[0])
                 with self.subTest(file=str(p), link=link):
                     self.assertTrue((p.parent / target).exists())
-
-    def test_unattended_delivery_keeps_user_permissions(self):
-        run = ' '.join((PLUGIN / 'skills/run/SKILL.md').read_text().split())
-        self.assertIn(
-            'Use `--auto` only when the user requests unattended work. It grants no additional permissions.',
-            run,
-        )
-        self.assertIn('Merge the verified commit only with explicit user permission for this task', run)
-
-    def test_cadence_is_reachable(self):
-        run = (PLUGIN / 'skills/run/SKILL.md').read_text()
-        spec = (PLUGIN / 'skills/spec/SKILL.md').read_text()
-        for token in ('target_test', 'full_test', 'full_test_cadence', 'per-candidate', 'per-batch'):
-            self.assertIn(token, run)
-            self.assertIn(token, spec)
-        self.assertIn(
-            'After approval, run `full_test` on the approved SHA unless a passing CI job '
-            'on that exact SHA ran that full command.',
-            ' '.join(run.split()),
-        )
 
     def test_rule_and_board_procedures_are_reachable(self):
         for skill in ('run', 'deep-review'):

@@ -7,9 +7,10 @@ task-owned background lifetimes across tool calls.
 Two terms below: a **scope** is one task's ownership record, created by `open` and named by the
 ID it prints; a **lease** is the kernel lock a running `check` holds, which makes `close` wait.
 
-Resolve `<plugin-root>` from this installed plugin, not a guessed cache version. Hooks supply
-`Resource session <id>` at SessionStart. Use that native identity; if the hook is unavailable,
-keep work in the foreground with repository teardown rather than inventing session ownership.
+`<plugin-root>` is the directory above this file's `references` directory. Hooks supply
+`Resource session <id>` at SessionStart. Use that native identity; if the hook or Python is unavailable,
+keep work in the foreground with repository teardown rather than inventing session ownership, and
+say that automatic cleanup is unavailable.
 
 ```bash
 python3 <plugin-root>/scripts/resources.py open --session <id>
@@ -30,9 +31,9 @@ that daemonizes into another session needs its own lifecycle and stays outside t
 Every check using these services runs through `check` with the **same scope**, including consumers
 in another agent. Its supervisor holds a kernel lease until the command and its process group finish,
 even if the calling tool process dies. Close records the request and defers while any lease is held;
-the final check retries cleanup. An interrupt of the caller does
-not cancel detached verification: report its scope, and use the repository's cancellation mechanism
-only when cancellation is authorized.
+the final check retries cleanup. An interrupt of the caller does not cancel a `check`, which keeps its
+heavy.sh slot until it ends: report its scope, and use the repository's cancellation mechanism only
+when cancellation is authorized.
 
 ## Concurrent tasks
 
@@ -40,21 +41,20 @@ Before reusing a branch or checkout, inspect `git worktree list --porcelain`, it
 
 ## Heavy checks
 
-A full build, the full test suite, an e2e suite and a container start run through the machine's
-slots. `scripts/heavy.sh` is the same file as cc-tuner's, so both plugins share one queue:
+A full build, the full test suite, an e2e suite, and a whole-project type check or lint that takes a
+minute or more run through the machine's slots, which cc-tuner shares:
 
 ```bash
-bash <plugin-root>/scripts/heavy.sh --weight <w> --label "<repo>: <what>" -- <runner>
+bash <plugin-root>/scripts/heavy.sh --weight <w> --label "<repo>: <what>" --log <file> -- <runner>
 ```
 
-An e2e suite takes `--weight 2`; a full suite, build or container start takes the default weight 1.
-Capacity follows the machine's RAM and waiters start in arrival order, so the call may wait. Start
-it as a background job, keep working, then wait on that job for its result. The runner's output and
-exit code pass through; heavy.sh's own refusals exit 64. The helper itself waits out memory
-pressure, within a bound. Carry into the report every output line that starts with
-`heavy.sh: started under memory pressure`, `heavy.sh: memory pressure not measured` or
-`heavy.sh: started without a slot`: a failure in that run may be the machine, not the code. Do not
-stop another task's work to free a slot.
+An e2e suite takes `--weight 2`; any other takes the default weight 1.
+Start it in the background, keep working, then read the result of that same job. The exit code is the
+runner's; 64 means heavy.sh refused. `--log` keeps the whole output in a file; put it in the task's
+scratch directory, outside the checkout. Report any line starting
+`heavy.sh: started without a slot`, `heavy.sh: started under memory pressure` or
+`heavy.sh: memory pressure not measured`: that failure may be the machine, not the code. Do not stop
+another task's work to free a slot.
 
 For a heavy check using a scope, `check` goes inside the slot:
 
@@ -68,9 +68,9 @@ bash <plugin-root>/scripts/heavy.sh --weight 2 --label "<repo>: e2e" -- \
 For a **new disposable** test container, the helper creates it with scope/resource labels, records
 its full ID and local daemon identity before starting it, then stops/removes that exact container
 at close. Pass ordinary `docker create` options before IMAGE; ensure ports and names are task-specific.
+The helper does not pull by default: run `docker pull <image>` first.
 Every form of `--rm`, plus `--label-file` and any `dev.agent-tuner.` label, is refused: the helper
-owns disposal and ownership labels, and Docker removing the container itself would leave close
-with an unknown record and could drop anonymous volumes:
+owns disposal and ownership labels, and `--rm` could drop anonymous volumes:
 
 ```bash
 python3 <plugin-root>/scripts/resources.py container <scope> -- --name <unique-name> <image> <args>
@@ -91,9 +91,9 @@ lifecycle event or SIGKILL is not a cleanup guarantee.
 If the user explicitly wants a preview left running, `retain <scope>` exempts it from automatic
 session cleanup. Report its scope, URL and `close <scope>` command. Otherwise report `closed`,
 `deferred: active checks`, or the concrete cleanup failure; TERM-resistant processes are preserved
-and reported. Retained or deferred work is not reclaimed memory.
+and reported. If `close` reports `process lifetime unknown` or
+`Connection refused`, the supervisor is gone: check whether the service still runs, report it, and do not retry `close`.
 
 Client-managed MCP transports belong to the client. Leave them to its supported disconnect/reload
 and session lifecycle; never kill cohorts by cwd, start time, age or port. A dedicated MCP server
-explicitly started through `start` follows this scope like a preview. If Python or hook trust is unavailable, state that automatic cleanup is
-unavailable and keep the foreground/fixture teardown path.
+explicitly started through `start` follows this scope like a preview.

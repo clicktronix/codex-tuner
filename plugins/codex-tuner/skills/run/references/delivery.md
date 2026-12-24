@@ -2,21 +2,24 @@
 
 Read the task and repository permissions first. A local handoff ends before push, board changes,
 comments and PR/MR creation. If an already agreed destination is temporarily unavailable, keep the
-verified candidate and its receipts locally. With `host: pending`, resolve the destination before
-the first host operation.
+verified candidate and its receipts locally.
 
 ## Hosted delivery
 
-From the candidate checkout run `python3 "<plugin-root>/scripts/destination.py"`. Its three
-tab-separated fields are the Git remote, hostname and project. `CODEX_TUNER_REMOTE` selects an
+From the candidate checkout run `python3 "<plugin-root>/scripts/destination.py"`. It prints
+`REMOTE`, `FORGE` (the hostname) and `PROJECT`, tab-separated. `CODEX_TUNER_REMOTE` selects an
 explicit remote. Resolve ambiguity before publishing and authenticate the CLI to that hostname.
 Confirm the destination against the task. Use it explicitly for every push, fetch and forge call.
 A PR in another fork needs its own confirmed source and target. The checked routes below assume
-one project. Synchronize the agreed target and require the candidate to include its current tip.
+one project.
+
+Below, `BRANCH`, `TARGET`, `STRATEGY` and `CI_MODE` are the spec's `branch`, `target`, `merge` and
+`ci`; `SPEC` is its path. `SHA`, `BASE` and `THREAD` identify the review. `VERIFY_FILE` is the
+verification record and `ROUND_FILE` the round's receipt.
 
 Find a PR/MR for this project, source branch and target. Resume an existing request and reconcile
-a merged request. Otherwise push the named task branch once and open at the authorized stage.
-Use a draft for draft scope. Use the saved receipt when resuming.
+a merged request. Otherwise push the task branch and open it at the authorized stage. Use a draft
+for draft scope.
 
 ### GitHub
 
@@ -26,9 +29,8 @@ Set `REPO="$FORGE/$PROJECT"`. Pass `--repo "$REPO"` to each `gh pr` command. Use
 Confirm the PR's head equals the verified candidate.
 
 Publish the verifier's exact file as a PR comment with
-`gh pr comment "$PR" --repo "$REPO" --body-file "$VERIFY_FILE"`. Pass the round's saved file
-to the publisher. It reuses a published round on retry. New reviews must match the open PR, both projects, and the
-source and target branches in the spec at the judged commit.
+`gh pr comment "$PR" --repo "$REPO" --body-file "$VERIFY_FILE"`. Pass the receipt to the
+publisher, which reuses a published round on retry.
 
 ```bash
 python3 "<plugin-root>/scripts/finish-review.py" "$ROUND_FILE" --pr "$PR" --spec "$SPEC"
@@ -40,14 +42,15 @@ List the acceptance evidence and outstanding gaps. Run `gh pr ready` only when r
 authorized. Draft-only runs leave the draft intact and identify any checks that await readiness.
 
 For merge handoff run the command below with `--check-only`. For an authorized merge use the same
-command without that flag. For a local review contract use `local` as the thread argument.
+command without that flag. With `review: local`, `THREAD` is `local`.
 
 ```bash
 bash "<plugin-root>/scripts/merge.sh" --check-only --ci "$CI_MODE" "$PR" "$STRATEGY" "$SHA" "$THREAD" "$BASE" "$SPEC"
 ```
 
-The gate checks the destination, exact candidate, target, review, latest attributable public
-verdict and declared CI. New delivery contracts also require the published verification record.
+The gate checks everything above and stops at a standing request for changes from an owner, member
+or collaborator. The preflight names GitHub's own state separately: a PR that waits only for a
+person's approval or the merge queue is ready for handoff.
 Observe the PR's final state and merged head before cleanup. GitHub may queue a merge on a
 protected branch. A queued request is pending until the forge reports `MERGED`.
 
@@ -62,8 +65,7 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
    project, title and description. Read the MR by API. Check `state=opened`, source and target project
    IDs, both branches and `sha=$SHA`. A draft stays a draft under draft-only authority.
 2. In Claude mode run `<plugin-root>/scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"` on the clean approved
-   candidate. Use the round's local receipt from the run; for a blocking verdict retain the SHA
-   captured before dispatch. Publish the verification file and verdict as MR notes from files.
+   candidate. Publish the verification file and verdict as MR notes from files.
    Use `jq -Rs '{body:.}' < "$FILE" | glab api "$MR_API/notes" --hostname "$FORGE" --method POST --input -`.
    Give each verdict note the first line `codex-tuner-verdict: <verdict> <SHA>` and a separate
    `<!-- codex-tuner-round: <claim or unique local round ID> -->` line. On retry read all notes first
@@ -77,7 +79,7 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
    target-project pipeline on the exact head. For a
    merged-results pipeline, fetch its merge ref and prove the pipeline commit's second parent is the
    candidate. Under `none:<reason>`, require an absent pipeline and the author's exact-SHA
-   `codex-tuner-local-ci` note. Existing failed, pending or skipped pipelines remain pending delivery.
+   `codex-tuner-local-ci` note. A failed, pending or skipped pipeline blocks the merge.
 5. Fetch the spec target using the selected remote. Require its current tip to be an ancestor of
    the candidate. Check the project's squash policy permits the spec's strategy. Re-read the MR head,
    target, CI, approvals and notes immediately before merge. Pass the exact head and explicit squash
@@ -97,10 +99,11 @@ For a local handoff, preserve the user's checkout and return the evidence. A loc
 Use a clean committed candidate and its declared target. Verify as usual and run the named local
 CI substitute. Save each record on the judged commit with
 `git notes --ref=codex-tuner append -F "$FILE" "$SHA"`. The records are the verifier's exact-SHA
-file, each round's verdict line, and `codex-tuner-local-ci: <SHA> <command and result>`.
+file, the latest verdict line, and `codex-tuner-local-ci: <SHA> <command and result>`.
 For Claude approval, use only the first line from
 `python3 "<plugin-root>/scripts/finish-review.py" "$ROUND_FILE"`, which converts the receipt
-to `codex-tuner-verdict: APPROVE <SHA>`. Skip previously recorded rounds on retry.
+to `codex-tuner-verdict: APPROVE <SHA>`. On retry, append a verdict only if it
+differs from the last recorded one.
 
 Use the local gate below for a preflight. Omit `--check-only` only when merge is authorized.
 The gate checks the local target and notes, runs the companion check when declared, and

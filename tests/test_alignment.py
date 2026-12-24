@@ -121,6 +121,18 @@ else: print('a\\trefs/tags/v0.9.0\\nb\\trefs/tags/v0.10.0\\nc\\trefs/tags/v9.0.0
         after = {str(p.relative_to(self.repo)): p.read_bytes() for p in self.repo.rglob('*') if p.is_file()}
         self.assertEqual(before, after)
 
+    def test_only_the_active_gh_account_decides_authentication(self):
+        subprocess.run(['git', '-C', str(self.repo), 'remote', 'add', 'origin', 'https://github.com/example/fixture.git'], check=True)
+        self.stub('gh', "import sys\nraise SystemExit(0 if 'auth' in sys.argv and '--active' in sys.argv else 1)\n")
+        report = self.doctor()
+        self.assertIn('gh authenticated to github.com', report.stdout, report.stdout + report.stderr)
+
+    def test_gh_without_the_active_flag_still_reports_its_login(self):
+        subprocess.run(['git', '-C', str(self.repo), 'remote', 'add', 'origin', 'https://github.com/example/fixture.git'], check=True)
+        self.stub('gh', "import sys\nraise SystemExit(1 if '--active' in sys.argv else 0)\n")
+        report = self.doctor()
+        self.assertIn('gh authenticated to github.com', report.stdout, report.stdout + report.stderr)
+
     def test_setup_preserves_trailing_space_in_git_root(self):
         sibling = self.repo
         self.repo = sibling.rename(self.root / 'repo ')
@@ -285,6 +297,15 @@ else: print(json.dumps([{'type':'message','role':'user','content':[
         self.assertIn('manual', result.stdout)
         self.assertNotIn('install docs', result.stdout)
         self.assertEqual(owner.read_text(), 'Owner policy.\n')
+
+    def test_doctor_names_the_owner_file_of_linked_instructions(self):
+        owner = self.repo / 'CLAUDE.md'
+        owner.write_text('# Owner\n')
+        (self.repo / 'AGENTS.md').symlink_to('CLAUDE.md')
+        report = self.doctor().stdout
+        line = next(line for line in report.splitlines() if 'agent-rules:' in line)
+        self.assertIn('edit ' + str(owner.resolve()), line)
+        self.assertNotIn('install agent-rules', line)
 
     def test_docs_pointer_unreadable_is_not_absent(self):
         (self.rules / 'sdlc.local.md').symlink_to(self.root / 'missing')

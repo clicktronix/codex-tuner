@@ -29,8 +29,10 @@ def read_spec(sha, name):
         match = re.match(r'^(branch|target|merge|ci|host|delivery|review):\s*(.*)$', line)
         if match:
             key, value = match.groups()
-            # Older spec templates append a description after the mode.
-            value = value.partition(' — ')[0].strip()
+            # Older spec templates append a description after the mode; a `none:` reason is free text.
+            if not (key == 'ci' and value.startswith('none:')):
+                value = value.partition(' — ')[0]
+            value = value.strip()
             if key in fields or not value:
                 raise ValueError(f'duplicate or empty spec field {key}')
             fields[key] = value
@@ -38,9 +40,30 @@ def read_spec(sha, name):
         raise ValueError('spec must declare exactly one delivery target')
     for key, allowed in [('host', ('github', 'gitlab', 'local', 'pending')),
                          ('delivery', ('local', 'draft', 'pr', 'merge')),
-                         ('review', ('claude', 'local'))]:
+                         ('review', ('claude', 'local')),
+                         ('merge', ('squash', 'merge', 'ff'))]:
         if key in fields and fields[key] not in allowed:
             raise ValueError(f'invalid {key} in spec')
+    if 'ci' in fields and not re.fullmatch(r'required|any|none:\s*\S.*', fields['ci']):
+        raise ValueError('invalid ci in spec: required, any or none:<reason>')
+    if fields.get('merge') == 'ff' and fields.get('host') != 'local':
+        raise ValueError('merge: ff needs host: local')
+    if not fields.get('branch'):
+        raise ValueError('spec must name the task branch')
+    # What a gate would refuse after review is refused here, so an approved contract does not fail there.
+    if fields['branch'] == fields['target']:
+        raise ValueError('target and task branch must differ')
+    if fields.get('host') == 'pending' and fields.get('delivery') in ('draft', 'pr', 'merge'):
+        raise ValueError('host: pending cannot deliver draft, pr or merge: settle the host before review')
+    if fields.get('host') == 'local' and fields.get('delivery') not in ('local', 'merge'):
+        raise ValueError('host: local needs delivery: local or merge')
+    if fields.get('host') == 'local' and fields['delivery'] == 'merge':
+        if 'review' not in fields:
+            raise ValueError('local merge needs review: claude or local')
+        if fields.get('merge') != 'ff':
+            raise ValueError('local merge needs merge: ff')
+        if not fields.get('ci', '').startswith('none:'):
+            raise ValueError('local merge needs ci: none:<reason>')
     return fields
 
 

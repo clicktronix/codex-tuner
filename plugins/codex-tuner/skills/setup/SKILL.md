@@ -8,9 +8,9 @@ description: Diagnose Codex plugins, repository rules, instruction parity and de
 Use `[doctor|install] [plugin|companions|agent-rules|parity|sdlc|docs|testing]`.
 For unknown arguments, list these options and stop.
 
-Default to read-only `doctor`. Always run the common report, then inspect the selected node
-and its prerequisites or all nodes if omitted. `install` permits additions within the requested
-scope. Show policy conflicts for manual resolution.
+The second argument selects a section below; without it, take them all. Default to read-only
+`doctor`, and always start with its script. `install` makes the changes the selected section
+describes: show the diff of repository files first, and leave policy conflicts to the owner.
 
 Resolve `<plugin-root>` two directories above this skill's directory. Use absolute paths for the
 starting directory (`<start-dir>`) and its Git root (`<repo>`), which may differ.
@@ -18,17 +18,16 @@ starting directory (`<start-dir>`) and its Git root (`<repo>`), which may differ
 ## Doctor
 
 Run `python3 <plugin-root>/scripts/setup/doctor.py --repo <start-dir>`. Exit 0 can include
-unverified items (`WARN`). Exit 1 means a `MISS` or doctor could not finish. External observations default to a ten-second timeout.
+unverified items (`WARN`). Exit 1 means a `MISS` or doctor could not finish.
 Identify which steps each missing capability blocks. Check instruction parity, test coverage and
-hook trust separately.
+hook trust (`/hooks`) separately.
 
 ## Plugin and companions
 
 Check `codex plugin list --json --marketplace <name>` for codex-tuner and codex-cc-triage.
 If Codex cannot load its configuration, resolve that error before diagnosing plugin availability.
-Claude review requires codex-cc-triage 0.8.0+ and an authenticated Claude CLI. Check
-`claude --version`, authentication and the review skill without calling a model. Preserve
-review state and round caps.
+Claude review requires codex-cc-triage 0.9.0+ and an authenticated Claude CLI. Check
+`claude --version`, authentication and the review skill without calling a model.
 
 Install or upgrade a plugin only on explicit request. Bare `install` covers repository files only.
 Set `name=codex-tuner` for `plugin` or `name=codex-cc-triage` for `companions`.
@@ -45,12 +44,13 @@ deleting the installation.
 
 ## Repository instructions and parity
 
-Run `python3 <plugin-root>/scripts/agent-rules-setup.py check --repo <repo>`. In install mode use
-`install`. It adds a missing block or moves an unambiguous exact match to the top, respecting a nonempty
-root `AGENTS.override.md`. Check exits 1 for a missing or misplaced block. Exit 2 means a
-conflict or failed operation. For changed blocks, show the difference from the
-[bundled text](../../assets/agent-rules/instruction.md). Leave conflicts and blocks after Markdown
-fences to the owner. Read applicable rules and linked contracts. Restart the session after edits.
+Run `python3 <plugin-root>/scripts/agent-rules-setup.py check --repo <repo>`. It exits 1 with a diff
+for a missing, misplaced or outdated block and 2 for a conflict or failed operation. In install mode,
+first move text an owner wrote between the markers outside them, then run `install`. It puts
+the [bundled block](../../assets/agent-rules/instruction.md) at the top, replaces one that differs and respects
+a nonempty root `AGENTS.override.md`. If the block comes from a newer cc-tuner, upgrade this plugin
+instead. Leave conflicts and blocks after Markdown fences to the owner. Read applicable rules and
+their links. Restart the session after edits.
 
 For missing rules or a parity audit, [compare actual Codex and Claude inputs](references/agent-entry-files.md).
 For requested cleanup use `writing-for-agents` or the [instruction audit](references/instruction-audit.md).
@@ -72,10 +72,9 @@ or `wiki/` selects that root for specs. The helper preserves existing PLANS/plan
 ## Testing and delivery
 
 Inspect the test runbook, package scripts, Makefile and CI. Report missing commands, services,
-limits or runbook. In install mode fill gaps in an existing runbook. Select checks using
-[the spec](../spec/SKILL.md).
+limits or runbook. In install mode fill gaps in an existing runbook.
 
 Check the authorized delivery route, host CLI and login without writing to trackers or boards.
 For previews and services inspect [lifecycle hooks](../../references/resources.md).
 
-Report each requested node as current, changed, blocked or unobserved with evidence and next steps.
+Report each selected section as current, changed, blocked or unobserved with evidence and next steps.

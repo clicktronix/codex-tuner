@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import select
+import shutil
 import signal
 import socket
 import stat
@@ -231,6 +232,9 @@ def docker(arguments, endpoint=None):
     try:
         return subprocess.run([*prefix, *arguments], env=env, capture_output=True,
                               text=True, check=True, timeout=remaining(12)).stdout.strip()
+    except subprocess.CalledProcessError as error:
+        said = (error.stderr or "").strip().splitlines()
+        raise RuntimeError("docker " + arguments[0] + " failed: " + (said[-1] if said else "exit " + str(error.returncode))) from None
     except subprocess.TimeoutExpired:
         # A stable message, so a hook reports a repeated timeout once.
         raise RuntimeError("docker " + arguments[0] + " timed out") from None
@@ -247,8 +251,7 @@ def local_daemon():
 
 def container(path, arguments):
     # Use a dedicated disposable container; never adopt Compose/project databases.
-    # Docker removing the container itself would leave close an unknown record and could drop
-    # anonymous volumes; every spelling of --rm is refused, the helper owns disposal.
+    # --rm could drop anonymous volumes; every spelling of it is refused, the helper owns disposal.
     if any(arg in ("--rm", "--label-file") or arg.startswith(("--rm=", "--label-file="))
            or "dev.agent-tuner." in arg for arg in arguments):
         raise ValueError("disposal and ownership labels are managed by the resource helper")
@@ -258,7 +261,8 @@ def container(path, arguments):
         if data["closing"]:
             raise ValueError("scope is closing")
         resource = secrets.token_hex(8)
-        identifier = docker(["create", "--label", LABEL + "=" + path.name,
+        # Never pulls: a pull can outlast docker's time limit. The image is pulled beforehand.
+        identifier = docker(["create", "--pull", "never", "--label", LABEL + "=" + path.name,
                              "--label", "dev.agent-tuner.resource=" + resource, *arguments], endpoint)
         if not re.fullmatch(r"[a-f0-9]{64}", identifier):
             raise ValueError("Docker did not return a full container ID")
@@ -303,6 +307,10 @@ def stop_resource(path, record):
         try:
             result = json.loads(docker(["container", "inspect", record["id"]], endpoint))[0]
             identity, labels = result["Id"], result.get("Config", {}).get("Labels") or {}
+        except RuntimeError as error:
+            if "No such container" in str(error):
+                return  # Already removed: nothing is left to stop.
+            raise
         except (IndexError, KeyError, TypeError, AttributeError) as error:
             raise ValueError("unexpected docker inspect output; preserved " + record["id"]) from error
         if (identity != record["id"] or labels.get(LABEL) != path.name
@@ -318,6 +326,7 @@ def close(path):
     with locked(path):
         data = read(path)
         data["closing"] = True
+        data.pop("retained", None)  # An explicit close ends retention; hooks skip a retained scope.
         save(path, data)
         with (path / "checks").open("a+") as lease:
             try:
@@ -339,6 +348,8 @@ def close(path):
                 save(path, data)
             if failures:
                 raise RuntimeError("; ".join(failures))
+            if data.get("ended"):  # No later hook of that session removes it.
+                shutil.rmtree(path, ignore_errors=True)
             return "closed"
 
 
@@ -348,9 +359,13 @@ def check(path, command):
             raise ValueError("scope is closing; no new checks")
         lease = (path / "checks").open("a+")
         fcntl.flock(lease, fcntl.LOCK_SH)
+        # The supervisor leaves its caller's session and takes every inherited descriptor along, so a
+        # heavy.sh slot lock the caller holds goes with it: killing the caller must not free the slot
+        # while the check still runs. The check itself does not inherit them.
+        os.set_inheritable(lease.fileno(), True)
         child = subprocess.Popen([sys.executable, SCRIPT, "_check", path.name,
                                   str(lease.fileno()), "--", *command],
-                                 pass_fds=(lease.fileno(),), start_new_session=True)
+                                 close_fds=False, start_new_session=True)
         lease.close()  # The supervisor keeps the lease even if this caller is killed.
     return child.wait()
 
@@ -360,10 +375,11 @@ def check_worker(path, descriptor, command):
         return wait_group(subprocess.Popen(command))
     finally:
         os.close(descriptor)
-        if read(path)["closing"]:
-            try:
+        try:
+            if read(path)["closing"]:
                 close(path)
-            except FAILURES as error:
+        except FAILURES as error:
+            if path.exists():  # A scope that the session's end removed has nothing left to close.
                 print("resources: " + str(error), file=sys.stderr)
 
 
@@ -374,8 +390,8 @@ def hook():
     if not session:
         return
     if event == "SessionStart":
-        context = ("Resource session " + session + ": before starting a preview, dedicated MCP server or "
-                   "disposable container, read " + str(Path(SCRIPT).parent.parent / "references/resources.md") + ".")
+        context = ("Resource session " + session + ": before starting a preview, dedicated MCP server, "
+                   "disposable container or heavy check, read " + str(Path(SCRIPT).parent.parent / "references/resources.md") + ".")
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}))
     elif event in ("Stop", "SessionEnd") and ROOT.exists():
         global DEADLINE
@@ -388,30 +404,33 @@ def hook():
             try:
                 data = read(path)
             except FAILURES as error:
-                if event == "SessionEnd":  # Unattributable to a session: report it once, at its end.
+                if event == "SessionEnd" and path.exists():  # Unattributable to a session: report it once, at its end.
                     problems.append(path.name + ": " + str(error))
                 continue
-            if (data["session"] != session or data.get("retained")
-                    or not (event == "SessionEnd" or data["closing"])):
+            if data["session"] != session:
+                continue
+            if event == "SessionEnd":
+                remember(path, "ended", True)  # Whichever close finishes the scope now removes it.
+            if data.get("retained") or not (event == "SessionEnd" or data["closing"]):
                 continue
             try:
                 close(path)
             except FAILURES as error:
-                if str(error) != data.get("reported"):
+                if path.exists() and str(error) != data.get("reported"):
                     problems.append(path.name + ": " + str(error))
-                    remember_reported(path, str(error))
+                    remember(path, "reported", str(error))
         for problem in problems:
             print("resources: " + problem, file=sys.stderr)
 
 
-def remember_reported(path, message):
+def remember(path, key, value):
     try:
         with locked(path):
             data = read(path)
-            data["reported"] = message
+            data[key] = value
             save(path, data)
     except FAILURES:
-        pass  # Unrecorded only means the same failure is reported again next Stop.
+        pass  # Unrecorded: a failure is reported again at the next Stop, an ended session's scope stays.
 
 
 def retain(path):

@@ -12,8 +12,8 @@ BEGIN = "<!-- agent-rules:begin -->"
 END = "<!-- agent-rules:end -->"
 
 
-def read_instruction(target):
-    if target.is_symlink():
+def read_instruction(target, follow=False):
+    if target.is_symlink() and not (follow and target.is_file()):
         raise ValueError(
             f"instruction file is a symlink: {target}; inspect its owner before editing; nothing written"
         )
@@ -32,29 +32,34 @@ def read_instruction(target):
 
 
 def proposed(current, block):
+    """Return (text the file should hold, state): missing, late, outdated or current.
+
+    The text between the markers is managed: one that differs from the bundled text is an earlier
+    release's, and is replaced. Several blocks, reversed markers, or a block that is not a whole
+    line or follows a Markdown fence (it could be an example) are left to the owner.
+    """
     if BEGIN not in current and END not in current:
-        return block + ("\n" + current if current else "")
+        return block + ("\n" + current if current else ""), "missing"
     if current.count(BEGIN) != 1 or current.count(END) != 1:
         raise ValueError("ambiguous agent-rules markers; nothing written")
     start = current.index(BEGIN)
     stop = current.index(END) + len(END)
-    # A matching block after a Markdown fence could be an example. Leave it
-    # for manual inspection instead of interpreting the surrounding Markdown.
     if (
-        current[start:stop] != block.rstrip("\n")
+        stop < start
         or (start and current[start - 1] != "\n")
         or current[stop : stop + 1] not in ("", "\n")
         or any(fence in current[:start] for fence in ("```", "~~~"))
     ):
         raise ValueError("conflicting or ambiguous agent-rules block; review manually; nothing written")
+    outdated = current[start:stop] != block.rstrip("\n")
     if start == 0:
-        return current
+        return block.rstrip("\n") + current[stop:], "outdated" if outdated else "current"
     # Consume the newline that terminated the block's last line, mirroring the
     # separator this function adds when it inserts one. Without it, moving the
     # block leaves the separators on both of its former sides adjacent.
     if current[stop : stop + 1] == "\n":
         stop += 1
-    return block + "\n" + current[:start] + current[stop:]
+    return block + "\n" + current[:start] + current[stop:], "outdated" if outdated else "late"
 
 
 def main():
@@ -86,20 +91,18 @@ def main():
             f"nothing written\nGit: {exc.stderr.strip()}"
         ) from exc
     target = repo / "AGENTS.override.md"
-    current = read_instruction(target)
+    follow = args.mode == "check"  # Reading through a link is safe; writing through it is not.
+    current = read_instruction(target, follow)
     # Codex skips empty overrides. Populating one would hide the owner's AGENTS.md.
     if not current:
         target = repo / "AGENTS.md"
-        current = read_instruction(target)
+        current = read_instruction(target, follow)
     block = (
         Path(__file__).resolve().parent.parent / "assets/agent-rules/instruction.md"
     ).read_text()
     if not block.startswith(BEGIN) or not block.rstrip().endswith(END):
         raise ValueError("invalid bundled instruction; nothing written")
-    result = proposed(current, block)
-    # proposed() has already refused a differing or ambiguous block, so a marker
-    # surviving here means the instruction is present verbatim.
-    present = BEGIN in current
+    result, state = proposed(current, block)
     if len(result.encode("utf-8")) > 32768:
         print(
             "WARN root instructions exceed Codex default 32 KiB; verify your configured budget"
@@ -120,18 +123,27 @@ def main():
         ),
         end="",
     )
-    # "The file needs an edit" is not one state. A block that is present but not
-    # first needs a move, and reporting that as MISSING sends the operator
-    # looking for text that is already there.
+    # "The file needs an edit" is not one state: reporting a late or an older
+    # block as MISSING sends the operator looking for text that is already there.
     if args.mode == "check":
-        if present:
+        if target.is_symlink():
+            # Not MISSING or OUTDATED: those lead doctor to suggest an install that refuses a link.
+            problem = {"missing": "is missing", "late": "is not first", "outdated": "differs from this version's"}
             print(
-                "PRESENT BUT NOT FIRST: the rule-loading instruction is installed lower "
-                "in the file, where the instruction budget can truncate it; "
-                "install moves it to the top; check wrote nothing"
+                f"SYMLINK {target}: the rule-loading instruction {problem[state]}; "
+                f"edit {target.resolve()}, install does not write through a link; check wrote nothing"
             )
-        else:
-            print("MISSING rule-loading instruction; check wrote nothing")
+            return 1
+        print(
+            {
+                "missing": "MISSING rule-loading instruction; check wrote nothing",
+                "late": "PRESENT BUT NOT FIRST: the rule-loading instruction is installed lower "
+                "in the file, where the instruction budget can truncate it; "
+                "install moves it to the top; check wrote nothing",
+                "outdated": "OUTDATED rule-loading instruction: the installed block differs from "
+                "this plugin version's; install replaces it; check wrote nothing",
+            }[state]
+        )
         return 1
     # Keep bytes outside the block, permissions, and an intervening user's edit intact.
     temp_name = None
@@ -154,10 +166,8 @@ def main():
     finally:
         if temp_name and Path(temp_name).exists():
             Path(temp_name).unlink()
-    print(
-        f"{'MOVED' if present else 'INSTALLED'} {target}; "
-        "start a fresh Codex session to load startup instructions"
-    )
+    done = {"missing": "INSTALLED", "late": "MOVED", "outdated": "UPDATED"}[state]
+    print(f"{done} {target}; start a fresh Codex session to load startup instructions")
     return 0
 
 

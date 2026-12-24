@@ -184,7 +184,7 @@ class Doctor:
                 sys.executable, str(PLUGIN / 'scripts' / script), 'check', '--repo', str(self.repo)
             )
             message = out.strip().splitlines()[-1] if out.strip() else 'could not inspect'
-            if rc == 1 and message.startswith('MISSING'):
+            if rc == 1 and message.startswith(('MISSING', 'OUTDATED')):
                 message += f' — $codex-tuner:setup install {node}'
             self.row('ok' if rc == 0 else 'WARN' if rc == 1 else 'MISS', f'{node}: {message}')
         rc, out, error = self.run('bash', str(PLUGIN / 'scripts/spec-dir.sh'), '--docs-pointer')
@@ -218,7 +218,9 @@ class Doctor:
         self.row('ok', f'delivery destination: {host}/{project}')
         cli = 'gh' if host == 'github.com' else 'glab' if host == 'gitlab.com' else None
         if cli:
-            rc, _, _ = self.run(cli, 'auth', 'status', '--hostname', host)
+            rc, _, _ = self.run(cli, 'auth', 'status', '--hostname', host, *(['--active'] if cli == 'gh' else []))
+            if rc and cli == 'gh':  # An older gh has no --active.
+                rc, _, _ = self.run(cli, 'auth', 'status', '--hostname', host)
             self.row(
                 'ok' if rc == 0 else 'WARN',
                 f'{cli} authenticated to {host}'

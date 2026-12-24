@@ -2,7 +2,7 @@
 """Check and fast-forward an authorized local target to a verified candidate."""
 import argparse
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
@@ -15,9 +15,34 @@ def git(*args, cwd=None):
     return subprocess.check_output(['git', *args], cwd=cwd).decode().rstrip('\n')
 
 
+def ancestor(older, newer):
+    return subprocess.run(['git', 'merge-base', '--is-ancestor', older, newer]).returncode == 0
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def has_record(notes, marker):
+    """A marker line counts when the next non-blank line is a record, not another marker."""
+    for i, line in enumerate(notes):
+        if line == marker:
+            record = next((text for text in notes[i+1:] if text.strip()), 'codex-tuner-')
+            if not record.startswith('codex-tuner-'):
+                return True
+    return False
+
+
+def overwritten(old, new, worktree):
+    """Untracked files, ignored ones included, that a fast-forward to `new` would replace."""
+    def listed(*args, cwd=None):
+        return [PurePosixPath(name) for name in git(*args, cwd=cwd).split('\0') if name]
+
+    added = set(listed('diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', old, new))
+    folders = {folder for path in added for folder in path.parents}
+    return [str(path) for path in listed('ls-files', '-z', '--others', cwd=worktree)
+            if path in folders or added & {path, *path.parents}]
 
 
 def merge(args):
@@ -27,29 +52,29 @@ def merge(args):
     require(args.sha == head and not dirty(), 'expected clean candidate HEAD')
     require(re.fullmatch(r'[0-9a-f]+', args.base) and len(args.base) == len(head), 'expected full base SHA')
     spec = read_spec(head, args.spec)
-    require(spec['host'] == 'local' and spec['merge'] == 'ff' and spec['ci'].startswith('none:')
-            and spec['ci'][5:].strip(), 'local delivery needs host: local, merge: ff and ci: none:<reason>')
-    require(spec['delivery'] in ('merge', 'local'), 'invalid local delivery scope')
+    require(spec.get('host') == 'local' and spec.get('merge') == 'ff' and spec.get('ci', '').startswith('none:'),
+            'local delivery needs host: local, merge: ff and ci: none:<reason>')
     require(spec['delivery'] == 'merge' or args.check_only, 'local merge is reserved')
-    require(spec['review'] in ('claude', 'local'), 'unknown review mode')
+    require(spec.get('review') in ('claude', 'local'), 'local merge needs review: claude or local')
     git('check-ref-format', '--branch', spec['target'])
-    require(spec['target'] != spec['branch'] and git('symbolic-ref', '--short', 'HEAD') == spec['branch'],
-            'candidate must be on the task branch')
+    require(git('symbolic-ref', '--short', 'HEAD') == spec['branch'], 'candidate must be on the task branch')
     target = 'refs/heads/' + spec['target']
     old = git('rev-parse', '--verify', target)
     require(args.base != args.sha, 'review needs a proper comparison base')
-    git('merge-base', '--is-ancestor', args.base, args.sha)
-    git('merge-base', '--is-ancestor', old, args.sha)
+    require(ancestor(args.base, args.sha), 'the reviewed base is not an ancestor of the candidate')
+    require(ancestor(old, args.sha), f'the target advanced to {old} and the candidate does not include it: '
+            'integrate it, re-verify, obtain approval for the new candidate, then merge')
     if spec['review'] == 'claude':
         subprocess.run(['bash', Path(__file__).with_name('check-review.sh'), args.thread,
                         args.sha, args.base, args.spec], check=True)
-    notes = git('notes', '--ref=codex-tuner', 'show', args.sha).splitlines()
+    try:
+        notes = git('notes', '--ref=codex-tuner', 'show', args.sha).splitlines()
+    except subprocess.CalledProcessError:
+        raise ValueError('no codex-tuner notes on the candidate') from None
     verdicts = [line for line in notes if line in (
         f'codex-tuner-verdict: APPROVE {args.sha}', f'codex-tuner-verdict: REQUEST_CHANGES {args.sha}')]
     require(verdicts and verdicts[-1] == f'codex-tuner-verdict: APPROVE {args.sha}', 'missing current APPROVE')
-    require(any(line == 'codex-tuner-verified: ' + args.sha and i+1 < len(notes) and notes[i+1].strip()
-                and not notes[i+1].startswith('codex-tuner-') for i, line in enumerate(notes)),
-            'missing exact-candidate verification')
+    require(has_record(notes, 'codex-tuner-verified: ' + args.sha), 'missing exact-candidate verification')
     prefix = f'codex-tuner-local-ci: {args.sha} '
     require(any(line.startswith(prefix) and line[len(prefix):].strip() for line in notes), 'missing local CI evidence')
     worktree = None
@@ -61,11 +86,14 @@ def merge(args):
     if worktree:
         require(not dirty(worktree) and git('symbolic-ref', 'HEAD', cwd=worktree) == target
                 and git('rev-parse', 'HEAD', cwd=worktree) == old, 'target worktree changed or is dirty')
+        lost = overwritten(old, args.sha, worktree)
+        require(not lost, f'the candidate would overwrite files that are not tracked in {worktree}: '
+                + ', '.join(lost))
     if args.check_only:
         print(f'would fast-forward {target} from {old} to {args.sha}')
         return
     if worktree:
-        git('merge', '--ff-only', args.sha, cwd=worktree)
+        git('merge', '--ff-only', '--no-overwrite-ignore', args.sha, cwd=worktree)
     else:
         git('update-ref', target, args.sha, old)
     require(git('rev-parse', target) == args.sha, 'target moved after merge')

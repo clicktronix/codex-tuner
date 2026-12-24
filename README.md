@@ -1,32 +1,30 @@
 # codex-tuner
 
 Five Codex skills, based on [the shared cc-tuner workflow](docs/plans/2026-12-07-align-cc-tuner-source.md).
-Codex can select them automatically or you can invoke them directly.
+Codex can select them automatically, except `setup`, which you invoke by name.
 
 - `$codex-tuner:spec <issue | description>` defines the outcome and checks. Use `--groom` to prepare an issue for later.
 - `$codex-tuner:run [--auto | --local-only] <spec | task>` implements, verifies and reviews the change.
 - `$codex-tuner:verify` checks acceptance criteria against [observed results](plugins/codex-tuner/references/verification.md).
 - `$codex-tuner:deep-review` audits the full change and its consumers.
-- `$codex-tuner:setup [doctor|install] [node]` diagnoses the repository by default. Choose `install` to configure it.
+- `$codex-tuner:setup [doctor|install] [section]` diagnoses the repository by default. Choose `install` to configure it.
 
 ## Running a task
 
 Choose `--local-only` to keep work local or `--auto` to run unattended within the
-[agreed scope](plugins/codex-tuner/skills/run/SKILL.md#delivery-scope). Merge requires explicit
-permission for this task. Codex uses its native plan and starts a goal only on request.
-
-Executors run focused checks. The lead agent runs `full_test` before review and again after approval
-unless CI ran that command successfully on the approved commit. See [test cadence](plugins/codex-tuner/skills/run/SKILL.md#2-implement-and-prove),
+[agreed scope](plugins/codex-tuner/skills/run/SKILL.md#delivery-scope). Codex uses its native plan and
+starts a goal only on request. See [test cadence](plugins/codex-tuner/skills/run/SKILL.md#2-implement-and-prove),
 [delivery routes](plugins/codex-tuner/skills/run/references/delivery.md) and
 [task resources](plugins/codex-tuner/references/resources.md). Heavy checks share a queue with cc-tuner.
 
 ## Repository setup
 
 - `setup install agent-rules` puts rule-loading instructions first in the root `AGENTS.md` or its
-  nonempty `AGENTS.override.md`. It preserves owner text and refuses ambiguous or modified blocks and symlinks.
+  nonempty `AGENTS.override.md`. It preserves text outside its block, replaces a block that differs from the
+  bundled one and refuses ambiguous blocks and symlinks.
   Start a fresh session to load the instructions.
 - `setup install sdlc` creates missing `.claude/rules/sdlc.md` and `sdlc.local.md` files shared with
-  cc-tuner. Formatting alone is accepted. Review content differences manually.
+  cc-tuner. Formatting alone is accepted. A rule that differs is replaced only with your agreement.
 - `setup install docs` adds a missing `docs: <folder|url|none>` to `sdlc.local.md`.
   For example, `docs: wiki/guide` selects `wiki/PLANS` for specs and preserves existing directory case.
 
@@ -39,7 +37,7 @@ codex plugin marketplace add clicktronix/codex-tuner --ref main
 codex plugin add codex-tuner@codex-tuner
 ```
 
-Claude review requires codex-cc-triage 0.8.0 or newer.
+Claude review requires codex-cc-triage 0.9.0 or newer.
 
 ```sh
 codex plugin marketplace add clicktronix/codex-cc-triage --ref main

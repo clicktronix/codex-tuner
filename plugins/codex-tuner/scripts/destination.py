@@ -18,7 +18,24 @@ def config(key):
     return result.stdout.strip()
 
 
+FORGES = {'ssh.github.com': 'github.com', 'altssh.gitlab.com': 'gitlab.com',
+          'github.com': 'github.com', 'gitlab.com': 'gitlab.com'}
+
+
+def ssh_host(alias):
+    """github.com or gitlab.com when the alias or an alternate endpoint of theirs connects there; else the written host."""
+    resolved = alias.lower()
+    try:
+        out = subprocess.run(['ssh', '-G', '--', alias], capture_output=True, text=True, timeout=5).stdout
+        resolved = next((line.split(None, 1)[1].strip().lower() for line in out.splitlines()
+                         if line.startswith('hostname ')), resolved)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return FORGES.get(resolved, alias)
+
+
 def project(url):
+    over_ssh = False
     if '://' in url:
         parsed = urlsplit(url)
         host, path = parsed.hostname, parsed.path.lstrip('/')
@@ -26,11 +43,15 @@ def project(url):
             raise ValueError('remote does not identify a forge project')
         if parsed.port and parsed.scheme in ('http', 'https'):
             host = f'{host}:{parsed.port}'
+        over_ssh = parsed.scheme == 'ssh'
     else:
         remote = re.fullmatch(r'(?:[^@/:]+@)?([\w.-]+):(.+)', url)
         if not remote:
             raise ValueError('delivery needs a forge remote')
         host, path = remote.groups()
+        over_ssh = True
+    if over_ssh and not host.startswith('-'):
+        host = ssh_host(host)
     if path.endswith('.git'):
         path = path[:-4]
     parts = path.rstrip('/').split('/')
@@ -43,8 +64,9 @@ def destination():
     remotes = git('remote').splitlines()
     branch = subprocess.run(['git', 'symbolic-ref', '--quiet', '--short', 'HEAD'],
                             capture_output=True, text=True).stdout.strip()
+    tracked = (branch and config(f'branch.{branch}.remote')) or ''
     name = (os.environ.get('CODEX_TUNER_REMOTE') or (branch and config(f'branch.{branch}.pushRemote')) or
-            config('remote.pushDefault') or (branch and config(f'branch.{branch}.remote')) or
+            config('remote.pushDefault') or ('' if tracked == '.' else tracked) or
             (remotes[0] if len(remotes) == 1 else ''))
     if name not in remotes or name.startswith('-') or any(c.isspace() for c in name):
         raise ValueError('select the task remote with CODEX_TUNER_REMOTE')

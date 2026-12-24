@@ -34,7 +34,7 @@ if [ -z "$REVIEWER_ROOT" ] && matches_install "$SOURCE"; then REVIEWER_ROOT="$SO
 MARKER="$(env -u CODEX_CC_TRIAGE_STATE_DIR -u CODEX_CC_TRIAGE_PYTHON_BIN \
   CODEX_CC_TRIAGE_PROJECT_DIR="$ROOT" \
   bash "$REVIEWER_ROOT/scripts/review-state.sh" check "$THREAD")" \
-  || die "codex-cc-triage did not approve thread '$THREAD': $MARKER"
+  || die "codex-cc-triage did not approve thread '$THREAD'${MARKER:+: $MARKER}"
 prefix="CODEX_CC_REQUIRED_REVIEW APPROVE thread=$THREAD head=$SHA tree=$TREE fingerprint="
 suffix=" base_sha=$BASE spec_path=$SPEC"
 fingerprint="${MARKER#"$prefix"}"; fingerprint="${fingerprint%"$suffix"}"

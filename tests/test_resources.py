@@ -115,6 +115,16 @@ class ResourcesTest(unittest.TestCase):
         until(lambda: not alive(first_process["pid"]))
         self.assertTrue(alive(second_process["pid"]))
 
+    def test_session_end_removes_the_scopes_it_closed(self):
+        closed, kept = self.scope(), self.scope("native-session-B")
+        self.start(closed)
+        self.cli("hook", payload=dict(session_id="native-session-A", hook_event_name="SessionEnd"))
+        self.assertFalse((self.root / closed).exists())
+        self.assertTrue((self.root / kept).exists())
+        self.cli("retain", kept)
+        self.cli("hook", payload=dict(session_id="native-session-B", hook_event_name="SessionEnd"))
+        self.assertTrue((self.root / kept).exists())
+
     def test_active_check_defers_session_end_and_retries_on_completion(self):
         scope = self.scope()
         owned = self.start(scope)
@@ -126,7 +136,28 @@ class ResourcesTest(unittest.TestCase):
         self.assertTrue(self.state(scope)["closing"])
         self.assertEqual(check.wait(timeout=8), 0)
         until(lambda: not alive(owned["pid"]))
-        self.assertEqual(self.state(scope)["resources"], [])
+        until(lambda: not (self.root / scope).exists())
+
+    def test_a_retained_scope_closed_after_its_session_ended_is_removed(self):
+        scope = self.scope()
+        self.start(scope)
+        self.cli("retain", scope)
+        self.cli("hook", payload=dict(session_id="native-session-A", hook_event_name="SessionEnd"))
+        self.assertTrue((self.root / scope).exists())
+        self.assertIn("closed", self.cli("close", scope).stdout)
+        self.assertFalse((self.root / scope).exists())
+
+    def test_a_retained_scope_closed_by_hand_is_removed_at_session_end(self):
+        scope = self.scope()
+        self.cli("retain", scope)
+        self.cli("close", scope)
+        self.cli("hook", payload=dict(session_id="native-session-A", hook_event_name="SessionEnd"))
+        self.assertFalse((self.root / scope).exists())
+
+    def test_a_check_whose_scope_was_removed_keeps_its_exit_code(self):
+        scope = self.scope()
+        result = self.cli("check", scope, "--", "sh", "-c", 'rm -rf "$1"', "sh", str(self.root / scope), ok=False)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_killed_caller_does_not_drop_running_check_lease(self):
         scope = self.scope()
@@ -390,6 +421,7 @@ class ResourcesTest(unittest.TestCase):
             session_id="native-123", hook_event_name="SessionStart")).stdout)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("native-123", context)
         self.assertIn("references/resources.md", context)
+        self.assertIn("heavy check", context)
         self.assertNotIn("heavy.sh", context)
         self.assertLess(len(context), 300)
         config = json.loads((SCRIPT.parent.parent / "hooks/hooks.json").read_text())
@@ -454,6 +486,41 @@ class ResourcesTest(unittest.TestCase):
         finally:
             first.wait(timeout=5)
 
+    def test_check_inside_a_slot_keeps_the_slot_when_the_caller_is_interrupted(self):
+        import fcntl
+        scope = self.scope()
+        slots = self.root / "slots"
+        pidfile = self.root / "check.pid"
+        env = dict(self.env, CC_TUNER_HEAVY_DIR=str(slots), CC_TUNER_HEAVY_POLL="0.05", CC_TUNER_HEAVY_SLOTS="1",
+                   CC_TUNER_HEAVY_PRESSURE="normal")
+        env.pop("CC_TUNER_HEAVY_HELD", None)
+        caller = subprocess.Popen(["bash", str(SCRIPT.parent / "heavy.sh"), "--", sys.executable, str(SCRIPT), "check", scope,
+            "--", "sh", "-c", 'echo $$ > "$1"; exec sleep 30', "sh", str(pidfile)], env=env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        work = None
+        try:
+            until(lambda: pidfile.exists() and pidfile.read_text().strip())
+            work = int(pidfile.read_text())
+            caller.send_signal(signal.SIGTERM)
+            self.assertEqual(caller.wait(timeout=10), 143)
+            self.assertTrue(alive(work))
+            with open(slots / "slot-1.lock", "a+") as lock:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            if work and alive(work):
+                os.kill(work, signal.SIGTERM)
+            until(lambda: not work or not alive(work))
+            caller.wait(timeout=10)
+        def free():
+            with open(slots / "slot-1.lock", "a+") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return False
+                return True
+        until(free)
+
     def test_docker_labels_before_image_and_no_volume_removal(self):
         scope = self.scope()
         path = self.root / scope
@@ -473,9 +540,56 @@ class ResourcesTest(unittest.TestCase):
             resources.container(path, ["alpine:3", "sleep", "60"])
             create = calls[0]
             self.assertLess(create.index("--label"), create.index("alpine:3"))
+            self.assertEqual(create[create.index("--pull") + 1], "never")
+            self.assertLess(create.index("--pull"), create.index("alpine:3"))
             resources.close(path)
         self.assertIn(["rm", identifier], calls)
         self.assertFalse(any("-v" in call or "prune" in call or "--force" in call for call in calls))
+
+    def test_docker_failure_reports_what_docker_said(self):
+        error = subprocess.CalledProcessError(1, ["docker", "create"], stderr="Unable to find image 'x:1' locally\n")
+        with patch.object(subprocess, "run", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "docker create failed: Unable to find image 'x:1' locally"):
+                resources.docker(["create", "x:1"])
+
+    def test_container_that_is_already_gone_closes(self):
+        scope = self.scope()
+        path = self.root / scope
+        record = dict(kind="container", id="b" * 64, resource="c" * 16, endpoint="unix:///local.sock", daemon="expected")
+        data = self.state(scope)
+        data["resources"].append(record)
+        resources.save(path, data)
+        calls = []
+        def docker(arguments, endpoint=None):
+            calls.append(arguments)
+            if arguments[0] == "info":
+                return "expected"
+            raise RuntimeError("docker container failed: Error response from daemon: No such container: " + record["id"])
+        with patch.object(resources, "docker", side_effect=docker):
+            self.assertEqual(resources.close(path), "closed")
+        self.assertEqual(self.state(scope)["resources"], [])
+        self.assertFalse(any(call[0] in ("stop", "rm") for call in calls))
+
+    def test_a_docker_that_does_not_answer_keeps_the_container_record(self):
+        scope = self.scope()
+        path = self.root / scope
+        record = dict(kind="container", id="b" * 64, resource="c" * 16, endpoint="unix:///local.sock", daemon="expected")
+        data = self.state(scope)
+        data["resources"].append(record)
+        resources.save(path, data)
+        calls = []
+        def docker(arguments, endpoint=None):
+            calls.append(arguments)
+            if arguments[0] == "info":
+                return "expected"
+            raise RuntimeError("docker container timed out")
+        with patch.object(resources, "docker", side_effect=docker):
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                resources.close(path)
+        self.assertEqual(self.state(scope)["resources"], [record])
+        self.assertFalse(any(call[0] in ("stop", "rm") for call in calls))
+        data["resources"] = []
+        resources.save(path, data)
 
     def test_docker_changed_owner_or_daemon_preserved(self):
         for mismatch in ("daemon", "labels"):

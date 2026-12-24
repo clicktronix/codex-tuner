@@ -89,9 +89,7 @@ def finish(receipt, pr, spec):
                 print(review["html_url"])
                 return
 
-        branch = contract.get('branch')
-        if not branch:
-            raise ValueError('the reviewed spec must name the task branch before publication')
+        branch = contract['branch']
         current_head = pull_head(api, endpoint, project, branch, contract['target'])
         if current_head != sha:
             # A lost response can leave a historical verdict pending after a normal push.
