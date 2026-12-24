@@ -3,6 +3,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
+# The suites must not read the developer's overrides or Git configuration.
+unset CODEX_TUNER_GH CODEX_TUNER_REMOTE
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
 while IFS= read -r -d '' script; do
   bash -n "$script"
 done < <(find "$ROOT/plugins/codex-tuner/scripts" "$ROOT/plugins/codex-tuner/hooks" "$ROOT/tests" -name '*.sh' -type f -print0)

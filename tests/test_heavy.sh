@@ -20,13 +20,6 @@ absent() { case "$3" in *"$2"*) fail "$1 (unwanted /$2/ present)" ;; *) pass "$1
 # equals <name> <expected> <actual>
 equals() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 (want '$2', got '$3')"; fi; }
 
-# This file is shared with cc-tuner (plugins/cc-tuner/scripts/heavy.sh in the cc-tuner repository): both plugins lock the same
-# slot directory, so both copies must run one protocol. Change them together, byte for byte, and
-# update this pin and cc-tuner's in the same change.
-HEAVY_SHA256=e9a9e955758472d52a2111c723eab7fb1d6ff290d2d2140d40d8c23e00492f28
-equals "helper-matches-cc-tuner" "$HEAVY_SHA256" \
-  "$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$HEAVY")"
-
 # The machine's RAM must not decide any case: capacity is derived from this seam (16 GB -> 2 slots)
 # unless a case sets CC_TUNER_HEAVY_SLOTS itself.
 # Memory pressure is pinned to normal the same way: no case may depend on how loaded this machine is.
@@ -55,6 +48,15 @@ until_waiting_or_started() {
   until grep -q "waiting" "$1" 2>/dev/null || grep -q "$3" "$2" 2>/dev/null; do
     sleep 0.05; n=$((n + 1))
     [ "$n" -lt 1200 ] || { fail "timed out waiting for $3 or a wait"; return 1; }
+  done
+}
+
+# until_status <pattern>: bounded the same way.
+until_status() {
+  local n=0
+  until bash "$HEAVY" status | grep -q "$1"; do
+    sleep 0.1; n=$((n + 1))
+    [ "$n" -lt 300 ] || { fail "timed out waiting for status $1"; return 1; }
   done
 }
 
@@ -156,7 +158,7 @@ sleep 0.3
 touch "$W/e.release"
 wait "$B"
 equals "clean-launcher-work-finishes-first" "E-start E-end B-start" "$(tr '\n' ' ' < "$LOG" | sed 's/ $//')"
-until bash "$HEAVY" status | grep -q "all slots free"; do sleep 0.1; done
+until_status "all slots free"
 
 # Interrupting heavy.sh stops its whole group and frees the slot; nothing is left running.
 : > "$LOG"
@@ -343,22 +345,24 @@ if kill -0 "$X" 2>/dev/null; then fail "orphaned-waiter-leaves-queue"; kill -9 "
 absent "orphaned-waiter-not-listed" "pid=$X " "$(bash "$HEAVY" status)"
 touch "$W/a.release"; wait "$A"
 equals "orphaned-waiter-never-ran" "A-start A-end" "$(order)"
-until bash "$HEAVY" status | grep -q "all slots free"; do sleep 0.1; done
+until_status "all slots free"
 
 
 # --- Memory pressure ----------------------------------------------------------------------------
 # The head of the queue holds its slots and waits while the OS reports pressure; the wait is bounded.
 rm -f "$W/slots/memory-deficit"
 # Under warn it waits only for another heavy check: alone it starts at once, and says why.
-OUT="$(CC_TUNER_HEAVY_PRESSURE=warn CC_TUNER_HEAVY_MEM_WAIT=60 bash "$HEAVY" -- echo alone-ran 2>&1)"
+OUT="$(CC_TUNER_HEAVY_PRESSURE=warn CC_TUNER_HEAVY_MEM_WAIT=60 bash "$HEAVY" --label alone -- echo alone-ran 2>&1; printf 'rc=%s' "$?")"
 check "warn-alone-starts" "alone-ran" "$OUT"
+check "warn-alone-passes-code" "rc=0" "$OUT"
 check "warn-alone-says-so" "heavy.sh: memory pressure warn (" "$OUT"
 absent "warn-alone-does-not-wait" "waiting" "$OUT"
-OUT="$(CC_TUNER_HEAVY_PRESSURE=warn CC_TUNER_HEAVY_MEM_WAIT=60 bash "$HEAVY" --weight 2 -- echo both-ran 2>&1)"
+OUT="$(CC_TUNER_HEAVY_PRESSURE=warn CC_TUNER_HEAVY_MEM_WAIT=60 bash "$HEAVY" --weight 2 --label both -- echo both-ran 2>&1)"
+check "warn-holding-every-slot-runs" "both-ran" "$OUT"
 absent "warn-holding-every-slot-does-not-wait-for-itself" "waiting" "$OUT"
 # neighbour: another heavy check that holds one of the two slots until it is killed.
-neighbour() { bash "$HEAVY" --label neighbour -- sleep 60 2>/dev/null & NB=$!; until bash "$HEAVY" status | grep -q neighbour; do sleep 0.05; done; }
-neighbour_gone() { kill "$NB" 2>/dev/null; wait "$NB" 2>/dev/null; until bash "$HEAVY" status | grep -q "all slots free"; do sleep 0.1; done; }
+neighbour() { bash "$HEAVY" --label neighbour -- sleep 60 2>/dev/null & NB=$!; until_status neighbour; }
+neighbour_gone() { kill "$NB" 2>/dev/null; wait "$NB" 2>/dev/null; until_status "all slots free"; }
 for LEVEL in warn critical; do
   : > "$LOG"
   : > "$W/p.err"
@@ -374,7 +378,7 @@ for LEVEL in warn critical; do
   check "pressure-$LEVEL-head-keeps-its-slot" "pressured" "$STATUS"
   if [ "$LEVEL" = warn ]; then
     kill "$NB" 2>/dev/null; wait "$NB" 2>/dev/null
-    until_logged "$LOG" P-start
+    until_logged "$LOG" P-start || kill "$P" 2>/dev/null
     wait "$P"
     equals "warn-starts-when-the-other-check-ends" "P-start" "$(order)"
   else
@@ -396,7 +400,7 @@ until_waiting_or_started "$W/p.err" "$LOG" P-start
 sleep 0.3
 equals "pressure-holds-the-head-while-high" "" "$(order)"
 psi 3.00
-until_logged "$LOG" P-start
+until_logged "$LOG" P-start || kill "$P" 2>/dev/null
 wait "$P"
 equals "pressure-gone-head-starts" "P-start" "$(order)"
 equals "pressure-reason-printed-once" "1" "$(grep -c 'waiting for memory pressure' "$W/p.err")"
@@ -407,7 +411,7 @@ neighbour_gone
 OUT="$(bash "$HEAVY" -- echo normal-ran 2>&1)"
 check "normal-pressure-starts" "normal-ran" "$OUT"
 absent "normal-pressure-is-silent" "memory pressure" "$OUT"
-OUT="$(CC_TUNER_HEAVY_PRESSURE=unknown bash "$HEAVY" -- echo unknown-ran 2>&1)"
+OUT="$(CC_TUNER_HEAVY_PRESSURE=unknown bash "$HEAVY" --label unmeasured -- echo unknown-ran 2>&1)"
 check "unreadable-pressure-starts" "unknown-ran" "$OUT"
 check "unreadable-pressure-says-so" "pressure not measured" "$OUT"
 
@@ -456,7 +460,7 @@ OUT="$(CC_TUNER_HEAVY_PRESSURE=critical CC_TUNER_HEAVY_MEM_WAIT=4 CC_TUNER_HEAVY
 check "forced-start-says-so" "heavy.sh: started under memory pressure after 4s" "$OUT"
 equals "forced-start-runs-the-command" "F-start" "$(order)"
 check "status-shows-deficit-mark" "memory deficit mark: active" "$(CC_TUNER_HEAVY_PRESSURE=critical bash "$HEAVY" status)"
-OUT="$(CC_TUNER_HEAVY_PRESSURE=critical CC_TUNER_HEAVY_MEM_WAIT=60 bash "$HEAVY" -- echo next-ran 2>&1)"
+OUT="$(CC_TUNER_HEAVY_PRESSURE=critical CC_TUNER_HEAVY_MEM_WAIT=60 bash "$HEAVY" --label next -- echo next-ran 2>&1)"
 check "check-under-deficit-mark-starts" "next-ran" "$OUT"
 absent "check-under-deficit-mark-does-not-wait" "waiting" "$OUT"
 check "check-under-deficit-mark-reports-the-skipped-wait" "heavy.sh: started under memory pressure (critical" "$OUT"
@@ -477,7 +481,7 @@ sleep 0.3
 equals "expired-deficit-mark-waits-again" "" "$(order)"
 kill "$P" 2>/dev/null; wait "$P" 2>/dev/null
 rm -f "$W/slots/memory-deficit"
-until bash "$HEAVY" status | grep -q "all slots free"; do sleep 0.1; done
+until_status "all slots free"
 
 # The deficit mark lasts 600 s whatever the wait bound was: a 1 s bound still leaves the next ten
 # minutes free of pressure waits.
@@ -552,7 +556,7 @@ check  "waiting-restates-holders"    "still waiting after"                  "$OU
 check  "bounded-wait-passes-code"    "rc=7"                                 "$OUT"
 # A heavy.sh inside that work must not queue again behind the same holder.
 check  "unslotted-work-nests"        "held=none"                            "$OUT"
-until bash "$HEAVY" status | grep -q "all slots free"; do sleep 0.1; done
+until_status "all slots free"
 
 # A slot directory that cannot be written (a sandboxed HOME) is the same case as a missing python3:
 # the check cannot be limited, and it still runs. It used to end in a Python traceback.
@@ -565,15 +569,6 @@ check  "unwritable-dir-passes-code"   "rc=5"                                    
 absent "unwritable-dir-no-traceback"  "Traceback"                                  "$OUT"
 OUT="$(CC_TUNER_HEAVY_DIR="$W/not-a-dir/slots" bash "$HEAVY" status 2>&1; printf 'rc=%s' "$?")"
 check  "unwritable-dir-status-refused" "rc=64" "$OUT"
-
-# `status` read a holder file between its truncate and its write and printed "unknown holder"
-# (release PR #64, ubuntu CI). The window is too short to hit on demand, so the guard is on the
-# writes: every one replaces the file whole through write_owner.
-if grep -nE 'open\(owner_path\([^)]*\), *"[wa]"' "$HEAVY" >/dev/null; then
-  fail "owner-file-written-in-place"
-else
-  pass "owner-file-replaced-whole"
-fi
 
 if python3 "$(dirname "$0")/test_heavy_owner.py"; then
   pass "owner-publication-is-atomic-to-status"
@@ -598,7 +593,6 @@ for flag in --slots --weight; do
 done
 check "leading-zero-count-still-runs" "rc=0" "$(bash "$HEAVY" --slots 02 --weight 01 -- true 2>&1; printf 'rc=%s' "$?")"
 
-[ "$fails" = 0 ] && echo "PASS heavy"
 # A setting that is not a number is heavy.sh's own refusal (64), before the command starts. A bad
 # POLL used to end in a Python traceback with exit 1, which the caller reads as the command failing;
 # a lone "." passed the shell check and failed the same way.
@@ -614,4 +608,5 @@ done
 OUT="$(CC_TUNER_HEAVY_POLL=.5 CC_TUNER_HEAVY_WAIT=1.5 bash "$HEAVY" -- echo ran 2>&1; printf 'rc=%s' "$?")"
 check "fractional-settings-still-run" "rc=0" "$OUT"
 
+[ "$fails" = 0 ] && echo "PASS heavy"
 exit $fails
