@@ -136,7 +136,28 @@ class ResourcesTest(unittest.TestCase):
         self.assertTrue(self.state(scope)["closing"])
         self.assertEqual(check.wait(timeout=8), 0)
         until(lambda: not alive(owned["pid"]))
-        self.assertEqual(self.state(scope)["resources"], [])
+        until(lambda: not (self.root / scope).exists())
+
+    def test_a_retained_scope_closed_after_its_session_ended_is_removed(self):
+        scope = self.scope()
+        self.start(scope)
+        self.cli("retain", scope)
+        self.cli("hook", payload=dict(session_id="native-session-A", hook_event_name="SessionEnd"))
+        self.assertTrue((self.root / scope).exists())
+        self.assertIn("closed", self.cli("close", scope).stdout)
+        self.assertFalse((self.root / scope).exists())
+
+    def test_a_retained_scope_closed_by_hand_is_removed_at_session_end(self):
+        scope = self.scope()
+        self.cli("retain", scope)
+        self.cli("close", scope)
+        self.cli("hook", payload=dict(session_id="native-session-A", hook_event_name="SessionEnd"))
+        self.assertFalse((self.root / scope).exists())
+
+    def test_a_check_whose_scope_was_removed_keeps_its_exit_code(self):
+        scope = self.scope()
+        result = self.cli("check", scope, "--", "sh", "-c", 'rm -rf "$1"', "sh", str(self.root / scope), ok=False)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_killed_caller_does_not_drop_running_check_lease(self):
         scope = self.scope()
@@ -400,6 +421,7 @@ class ResourcesTest(unittest.TestCase):
             session_id="native-123", hook_event_name="SessionStart")).stdout)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("native-123", context)
         self.assertIn("references/resources.md", context)
+        self.assertIn("heavy check", context)
         self.assertNotIn("heavy.sh", context)
         self.assertLess(len(context), 300)
         config = json.loads((SCRIPT.parent.parent / "hooks/hooks.json").read_text())
@@ -547,6 +569,27 @@ class ResourcesTest(unittest.TestCase):
             self.assertEqual(resources.close(path), "closed")
         self.assertEqual(self.state(scope)["resources"], [])
         self.assertFalse(any(call[0] in ("stop", "rm") for call in calls))
+
+    def test_a_docker_that_does_not_answer_keeps_the_container_record(self):
+        scope = self.scope()
+        path = self.root / scope
+        record = dict(kind="container", id="b" * 64, resource="c" * 16, endpoint="unix:///local.sock", daemon="expected")
+        data = self.state(scope)
+        data["resources"].append(record)
+        resources.save(path, data)
+        calls = []
+        def docker(arguments, endpoint=None):
+            calls.append(arguments)
+            if arguments[0] == "info":
+                return "expected"
+            raise RuntimeError("docker container timed out")
+        with patch.object(resources, "docker", side_effect=docker):
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                resources.close(path)
+        self.assertEqual(self.state(scope)["resources"], [record])
+        self.assertFalse(any(call[0] in ("stop", "rm") for call in calls))
+        data["resources"] = []
+        resources.save(path, data)
 
     def test_docker_changed_owner_or_daemon_preserved(self):
         for mismatch in ("daemon", "labels"):

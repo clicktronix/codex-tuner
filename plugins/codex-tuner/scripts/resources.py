@@ -326,6 +326,7 @@ def close(path):
     with locked(path):
         data = read(path)
         data["closing"] = True
+        data.pop("retained", None)  # An explicit close ends retention; hooks skip a retained scope.
         save(path, data)
         with (path / "checks").open("a+") as lease:
             try:
@@ -347,29 +348,9 @@ def close(path):
                 save(path, data)
             if failures:
                 raise RuntimeError("; ".join(failures))
+            if data.get("ended"):  # No later hook of that session removes it.
+                shutil.rmtree(path, ignore_errors=True)
             return "closed"
-
-
-def slot_descriptors():
-    """The heavy.sh slot locks this process inherited, found by file identity among its open descriptors."""
-    held = [name for name in os.environ.get("CC_TUNER_HEAVY_HELD", "").split(",") if name.startswith("slot-")]
-    directory = Path(os.environ.get("CC_TUNER_HEAVY_DIR") or Path.home() / ".cache/cc-tuner/heavy")
-    identities = set()
-    for name in held:
-        try:
-            info = (directory / (name + ".lock")).stat()
-        except OSError:
-            continue
-        identities.add((info.st_dev, info.st_ino))
-    found = []
-    for name in os.listdir("/dev/fd"):
-        try:
-            info = os.fstat(int(name))
-        except (OSError, ValueError):
-            continue
-        if (info.st_dev, info.st_ino) in identities:
-            found.append(int(name))
-    return tuple(found)
 
 
 def check(path, command):
@@ -378,11 +359,13 @@ def check(path, command):
             raise ValueError("scope is closing; no new checks")
         lease = (path / "checks").open("a+")
         fcntl.flock(lease, fcntl.LOCK_SH)
-        # The supervisor leaves its caller's session, so a slot the caller holds goes with it: killing
-        # the caller must not free a slot while the check still runs.
+        # The supervisor leaves its caller's session and takes every inherited descriptor along, so a
+        # heavy.sh slot lock the caller holds goes with it: killing the caller must not free the slot
+        # while the check still runs. The check itself does not inherit them.
+        os.set_inheritable(lease.fileno(), True)
         child = subprocess.Popen([sys.executable, SCRIPT, "_check", path.name,
                                   str(lease.fileno()), "--", *command],
-                                 pass_fds=(lease.fileno(), *slot_descriptors()), start_new_session=True)
+                                 close_fds=False, start_new_session=True)
         lease.close()  # The supervisor keeps the lease even if this caller is killed.
     return child.wait()
 
@@ -392,10 +375,11 @@ def check_worker(path, descriptor, command):
         return wait_group(subprocess.Popen(command))
     finally:
         os.close(descriptor)
-        if read(path)["closing"]:
-            try:
+        try:
+            if read(path)["closing"]:
                 close(path)
-            except FAILURES as error:
+        except FAILURES as error:
+            if path.exists():  # A scope that the session's end removed has nothing left to close.
                 print("resources: " + str(error), file=sys.stderr)
 
 
@@ -406,8 +390,8 @@ def hook():
     if not session:
         return
     if event == "SessionStart":
-        context = ("Resource session " + session + ": before starting a preview, dedicated MCP server or "
-                   "disposable container, read " + str(Path(SCRIPT).parent.parent / "references/resources.md") + ".")
+        context = ("Resource session " + session + ": before starting a preview, dedicated MCP server, "
+                   "disposable container or heavy check, read " + str(Path(SCRIPT).parent.parent / "references/resources.md") + ".")
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}))
     elif event in ("Stop", "SessionEnd") and ROOT.exists():
         global DEADLINE
@@ -420,31 +404,33 @@ def hook():
             try:
                 data = read(path)
             except FAILURES as error:
-                if event == "SessionEnd":  # Unattributable to a session: report it once, at its end.
+                if event == "SessionEnd" and path.exists():  # Unattributable to a session: report it once, at its end.
                     problems.append(path.name + ": " + str(error))
                 continue
-            if (data["session"] != session or data.get("retained")
-                    or not (event == "SessionEnd" or data["closing"])):
+            if data["session"] != session:
+                continue
+            if event == "SessionEnd":
+                remember(path, "ended", True)  # Whichever close finishes the scope now removes it.
+            if data.get("retained") or not (event == "SessionEnd" or data["closing"]):
                 continue
             try:
-                if close(path) == "closed" and event == "SessionEnd":
-                    shutil.rmtree(path, ignore_errors=True)
+                close(path)
             except FAILURES as error:
-                if str(error) != data.get("reported"):
+                if path.exists() and str(error) != data.get("reported"):
                     problems.append(path.name + ": " + str(error))
-                    remember_reported(path, str(error))
+                    remember(path, "reported", str(error))
         for problem in problems:
             print("resources: " + problem, file=sys.stderr)
 
 
-def remember_reported(path, message):
+def remember(path, key, value):
     try:
         with locked(path):
             data = read(path)
-            data["reported"] = message
+            data[key] = value
             save(path, data)
     except FAILURES:
-        pass  # Unrecorded only means the same failure is reported again next Stop.
+        pass  # Unrecorded: a failure is reported again at the next Stop, an ended session's scope stays.
 
 
 def retain(path):
