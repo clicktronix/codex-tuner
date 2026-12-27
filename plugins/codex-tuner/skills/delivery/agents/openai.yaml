@@ -1,0 +1,8 @@
+interface:
+  display_name: "Deliver a Change"
+  short_description: "Check, address feedback, prepare or merge a PR or MR"
+  default_prompt: "Use $codex-tuner:delivery to report the current PR or MR status and blockers without changing anything."
+policy:
+  products:
+    - "CODEX"
+  allow_implicit_invocation: true

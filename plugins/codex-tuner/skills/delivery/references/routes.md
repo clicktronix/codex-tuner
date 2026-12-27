@@ -10,16 +10,18 @@ From the candidate checkout run `python3 "<plugin-root>/scripts/destination.py"`
 `REMOTE`, `FORGE` (the hostname) and `PROJECT`, tab-separated. `CODEX_TUNER_REMOTE` selects an
 explicit remote. Resolve ambiguity before publishing and authenticate the CLI to that hostname.
 Confirm the destination against the task. Use it explicitly for every push, fetch and forge call.
-A PR in another fork needs its own confirmed source and target. The checked routes below assume
-one project.
+For a fork, hand off publication. The checked routes assume a single project.
+
+Without a tracked spec, use the existing request's source branch for an authorized push and
+follow [the handoff](../SKILL.md#without-a-tracked-spec). The remaining steps require a spec.
 
 Below, `BRANCH`, `TARGET`, `STRATEGY` and `CI_MODE` are the spec's `branch`, `target`, `merge` and
 `ci`; `SPEC` is its path. `SHA`, `BASE` and `THREAD` identify the review. `VERIFY_FILE` is the
 verification record and `ROUND_FILE` the round's receipt.
 
-Find a PR/MR for this project, source branch and target. Resume an existing request and reconcile
-a merged request. Otherwise push the task branch and open it at the authorized stage. Use a draft
-for draft scope.
+Look up the request by project, source branch and target before creation. Match the head SHA
+before publishing evidence. If creation times out, repeat the lookup. Stop if the lookup fails or is ambiguous. Reuse the matching request and reconcile an observed merge. Stop on
+conflicting identities or unexpected head changes. Keep draft-only requests in draft.
 
 ### GitHub
 
@@ -48,8 +50,8 @@ command without that flag. With `review: local`, `THREAD` is `local`.
 bash "<plugin-root>/scripts/merge.sh" --check-only --ci "$CI_MODE" "$PR" "$STRATEGY" "$SHA" "$THREAD" "$BASE" "$SPEC"
 ```
 
-The gate checks everything above and stops at a standing request for changes from an owner, member
-or collaborator. The preflight names GitHub's own state separately: a PR that waits only for a
+The gate checks the candidate, approval, verdict and CI. A standing request for changes from
+an owner, member or collaborator blocks the merge. The preflight names GitHub's own state separately: a PR that waits only for a
 person's approval or the merge queue is ready for handoff.
 Observe the PR's final state and merged head before cleanup. GitHub may queue a merge on a
 protected branch. A queued request is pending until the forge reports `MERGED`.
@@ -60,12 +62,13 @@ Use `glab` when installed and authenticated to the confirmed GitLab host. Set
 `PROJECT_ID=$(jq -rn --arg p "$PROJECT" '$p|@uri')` and `MR_API="projects/$PROJECT_ID/merge_requests/$IID"`.
 Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` to `glab mr`.
 
-1. With publication authorized, push the named branch. Reuse its MR or open it using
+1. Confirm an existing MR's identity before pushing. With publication authorized, push the
+   named branch. Reuse its MR or open it using
    `glab mr create --draft --source-branch "$BRANCH" --target-branch "$TARGET"` with the selected
    project, title and description. Read the MR by API. Check `state=opened`, source and target project
    IDs, both branches and `sha=$SHA`. A draft stays a draft under draft-only authority.
 2. In Claude mode run `<plugin-root>/scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"` on the clean approved
-   candidate. Publish the verification file and verdict as MR notes from files.
+   candidate before recording approval. Publish the verification file and each verdict as MR notes from files.
    Use `jq -Rs '{body:.}' < "$FILE" | glab api "$MR_API/notes" --hostname "$FORGE" --method POST --input -`.
    Give each verdict note the first line `codex-tuner-verdict: <verdict> <SHA>` and a separate
    `<!-- codex-tuner-round: <claim or unique local round ID> -->` line. On retry read all notes first
@@ -81,8 +84,10 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
    candidate. Under `none:<reason>`, require an absent pipeline and the author's exact-SHA
    `codex-tuner-local-ci` note. A failed, pending or skipped pipeline blocks the merge.
 5. Fetch the spec target using the selected remote. Require its current tip to be an ancestor of
-   the candidate. Check the project's squash policy permits the spec's strategy. Re-read the MR head,
-   target, CI, approvals and notes immediately before merge. Pass the exact head and explicit squash
+   the candidate. Check the project's squash policy permits the spec's strategy. Re-read the head,
+   branches, project IDs, target tip, CI, approvals and notes before handoff and again immediately before
+   merge. Require the original `target_branch`, `source_branch`, head SHA and open, non-draft state.
+   Stop if the target changed, even at the same SHA. Pass the exact head and explicit squash
    setting in the [merge API](https://docs.gitlab.com/api/merge_requests/#merge-a-merge-request).
 
    ```bash

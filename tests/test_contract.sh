@@ -18,7 +18,8 @@ reject_tree() {
 
 # Verify the public routing schema and reachable commands. Runtime contracts are
 # exercised by the merge, receipt and resource suites.
-ROUTES="$PLUGIN/skills/run/references/delivery.md"
+DELIVERY="$PLUGIN/skills/delivery/SKILL.md"
+ROUTES="$PLUGIN/skills/delivery/references/routes.md"
 require "$SPEC" 'host: github|gitlab|local|pending'
 require "$SPEC" 'delivery: local|draft|pr|merge'
 require "$SPEC" 'review: claude|local'
@@ -28,8 +29,21 @@ require "$SPEC" '- `required`: '
 require "$SPEC" '- `any`: '
 require "$SPEC" '- `none:<reason>`: '
 require "$RUN" '--local-only'
-require "$RUN" 'references/delivery.md'
-require "$RUN" '../deep-review/SKILL.md'
+require "$RUN" '../delivery/SKILL.md#review-the-candidate'
+require "$DELIVERY" 'references/routes.md'
+require "$DELIVERY" '../deep-review/SKILL.md'
+require "$DELIVERY" 'scripts/delivery_spec.py'
+require "$DELIVERY" 'scripts/check-review.sh'
+require "$DELIVERY" '$codex-cc-triage:claude-review --required'
+require "$DELIVERY" 'No edits, replies, reruns or other writes.'
+require "$DELIVERY" 'Report and stop before unrelated work, CI reruns, readiness or merge.'
+require "$DELIVERY" 'Leave the merge to the user.'
+require "$DELIVERY" 'Require explicit permission for this request.'
+require "$DELIVERY" 'Push tested fixes to the existing branch when authorized.'
+require "$DELIVERY" 'Hand off the merge to the user and stop.'
+require "$ROOT/README.md" 'Without a tracked spec, delivery can push authorized fixes'
+require "$ROUTES" 'Stop if the lookup fails or is ambiguous.'
+require "$ROUTES" 'original `target_branch`,'
 require "$RUN" '../verify/SKILL.md'
 require "$ROUTES" 'scripts/merge.sh'
 require "$ROUTES" 'scripts/local-merge.py'
@@ -39,7 +53,7 @@ require "$RUN" 'scripts/heavy.sh'
 for file in scripts/check-review.sh scripts/finish-review.py scripts/local-merge.py scripts/destination.py; do
   test -x "$PLUGIN/$file"
 done
-if grep -Fq -- '--cap 5' "$RUN"; then echo "FAIL delivery overrides the saved reviewer budget" >&2; exit 1; fi
+if grep -Fq -- '--cap 5' "$RUN" "$DELIVERY"; then echo "FAIL delivery overrides the saved reviewer budget" >&2; exit 1; fi
 
 reject_tree 'runctl\.sh|workflow-contract\.json|run-state\.schema|execute-task-runs|\.agent-state/codex-tuner'
 reject_tree 'Phase [0-9]|authoritative run state|Markdown journal'

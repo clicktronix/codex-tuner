@@ -67,9 +67,9 @@ Choose commands from the runbook and CI. [Run](../run/SKILL.md#2-implement-and-p
 The gates read this section from the reviewed commit: settle it before review, because a change makes
 a new candidate.
 
-- `delivery`: the furthest [stage](../run/SKILL.md#delivery-scope) this task may reach.
+- `delivery`: the furthest [stage](../delivery/SKILL.md#delivery-scope) this task may reach.
 - `host: pending`: an unresolved or unsupported destination, only with `delivery: local`.
-- `host: local`: a fast-forward follows the [local Git requirements](../run/references/delivery.md#local-git-target).
+- `host: local`: a fast-forward follows the [local Git requirements](../delivery/references/routes.md#local-git-target).
 - `merge`: squash into the integration target unless repository policy says otherwise. Inside a stack
   use merge commits and squash when the stack lands.
 - `review: local` waives external review, so it needs the owner's explicit agreement. An unavailable
@@ -78,12 +78,12 @@ a new candidate.
 ### CI modes
 
 Put `ci` on its own line and commands under Verification. For hosted checks, GitHub selects
-individual checks as below. [GitLab](../run/references/delivery.md#gitlab) evaluates the head pipeline.
+individual checks as below. [GitLab](../delivery/references/routes.md#gitlab) evaluates the head pipeline.
 
 - `required`: select the target branch's required checks.
 - `any`: when the target requires none, select all checks reported on the candidate.
 - `none:<reason>`: no hosted checks run and a local substitute is
-  [recorded](../run/references/delivery.md) instead. Any reported check invalidates this mode.
+  [recorded](../delivery/references/routes.md) instead. Any reported check invalidates this mode.
 
 On GitHub, ignore skipped checks in `required` and `any`. At least one selected check must pass.
 Pending, failed or cancelled selected checks block merge.
