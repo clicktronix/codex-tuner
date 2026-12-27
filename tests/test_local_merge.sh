@@ -92,10 +92,12 @@ for flag in --check-only ''; do
   [ "$(cat "$TMP/repo-$format/local.cfg")" = 'owner secret' ] && [ "$(git rev-parse main)" = "$base" ]
 done
 rm "$TMP/repo-$format/local.cfg"
-# On a disk that ignores case the same file has another name for the owner: only git's own refusal protects it.
+# On a disk that ignores case the same file has another name for the owner: preflight must agree with Git.
 printf 'owner secret\n' > "$TMP/repo-$format/LOCAL.cfg"
 printf 'LOCAL.cfg\n' >> "$(git rev-parse --git-common-dir)/info/exclude"
 if [ -e "$TMP/repo-$format/local.cfg" ]; then
+  if gate --check-only 2>"$TMP/error"; then echo "FAIL preflight missed LOCAL.cfg"; exit 1; fi
+  grep -q 'LOCAL.cfg' "$TMP/error"
   if gate 2>"$TMP/error"; then echo "FAIL an ignored file in another case was replaced"; exit 1; fi
   [ "$(cat "$TMP/repo-$format/LOCAL.cfg")" = 'owner secret' ] && [ "$(git rev-parse main)" = "$base" ]
 fi

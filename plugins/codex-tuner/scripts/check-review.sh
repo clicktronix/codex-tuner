@@ -8,7 +8,7 @@ TREE="$(git rev-parse 'HEAD^{tree}')"
 [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "wrong candidate worktree" >&2; exit 1; }
 die() { printf 'codex-tuner review: %s\n' "$1" >&2; exit 1; }
 REVIEWER_ROOT=""
-REGISTRY="$(codex plugin list --json 2>/dev/null)" \
+REGISTRY="$(codex plugin list --json --marketplace codex-cc-triage 2>/dev/null)" \
   || die "cannot read the Codex plugin registry"
 ENTRY="$(jq -ce '
   [.installed[]? | select(.pluginId == "codex-cc-triage@codex-cc-triage" and
