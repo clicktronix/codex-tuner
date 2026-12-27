@@ -12,6 +12,9 @@ explicit remote. Resolve ambiguity before publishing and authenticate the CLI to
 Confirm the destination against the task. Use it explicitly for every push, fetch and forge call.
 For a fork, hand off publication. The checked routes assume a single project.
 
+Without a tracked spec, use the existing request's source branch for an authorized push and
+follow [the handoff](../SKILL.md#without-a-tracked-spec). The remaining steps require a spec.
+
 Below, `BRANCH`, `TARGET`, `STRATEGY` and `CI_MODE` are the spec's `branch`, `target`, `merge` and
 `ci`; `SPEC` is its path. `SHA`, `BASE` and `THREAD` identify the review. `VERIFY_FILE` is the
 verification record and `ROUND_FILE` the round's receipt.

@@ -29,8 +29,9 @@ Use [delivery](plugins/codex-tuner/skills/delivery/SKILL.md) even when another s
 | `$codex-tuner:delivery <url> get ready` | Complete authorized reviews and checks, then hand off before merge. |
 | `$codex-tuner:delivery <url> merge` | Merge this verified candidate if policy and spec permit it. Confirm the result. |
 
-Without a tracked spec, delivery can inspect the change and address feedback locally.
-Publishing fixes and merging require a validated spec. `--auto` grants no extra permissions.
+Without a tracked spec, delivery can push authorized fixes to the existing branch, review the
+diff and check CI. It reports remaining blockers and leaves the merge to you. A checked merge
+requires a validated spec. `--auto` grants no extra permissions.
 
 ## Repository setup
 

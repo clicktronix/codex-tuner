@@ -22,7 +22,7 @@ Queue [heavy checks](../../references/resources.md#heavy-checks) even for a sing
 - **Comments only.** Check every comment against the code. Fix confirmed issues within scope,
   test affected behaviour and callers, and push only when authorized. Reply to each thread with
   evidence or a blocker when allowed. Report and stop before unrelated work, CI reruns, readiness or merge.
-- **Get ready.** Address open comments, review the candidate and run the authorized preflight.
+- **Get ready.** Address open comments, review the candidate and run the checks available within scope.
   Hand off the blockers or the checked merge command. Leave the merge to the user.
 - **Merge.** Require explicit permission for this request. Complete any missing readiness steps and
   merge only this candidate through the checked route.
@@ -35,12 +35,25 @@ before editing. Hand off publication for a fork. On another author's branch, pus
 explicitly asked to push.
 
 Locate the spec in the candidate from the argument, plan or linked task. Apply [delivery scope](#delivery-scope).
+Before publishing, confirm the [destination](references/routes.md#hosted-delivery) and recheck the
+open request, both projects, both branches and the expected head. Stop on a mismatch.
+After a push, confirm the new head matches the tested commit.
 
-- **Tracked spec.** [Validate the candidate](#validate-the-candidate) before review or push.
-  Match the [destination](references/routes.md#hosted-delivery) and both branches before publishing.
-- **No tracked spec.** Infer acceptance from the issue, description and diff. Show the criteria,
-  check what is possible locally and answer authorized comments. Keep fixes local. Report the
-  missing spec and stop before publication, required review or merge.
+### Without a tracked spec
+
+If the task requires or references a spec, resolve any missing, invalid or ambiguous spec
+before publishing. Otherwise use the existing PR or MR as the only destination.
+
+State the criteria inferred from the issue, description and diff. Address comments within scope.
+Push tested fixes to the existing branch when authorized. For comments only, report and stop here.
+
+For readiness or merge, [verify](../verify/SKILL.md) the criteria, review the full diff and check
+discussions, approvals, conflicts and CI on the current head. Report gaps. Leave spec-dependent
+review and merge checks pending. Hand off the merge to the user and stop.
+
+### With a tracked spec
+
+[Validate the candidate](#validate-the-candidate) before review or push.
 
 For readiness or merge, reuse current evidence and the existing review thread. If evidence is
 missing or stale, apply [test cadence](../run/SKILL.md#2-implement-and-prove) and
@@ -49,7 +62,8 @@ and CI. Continue at [Review the candidate](#review-the-candidate).
 
 ## Delivery scope
 
-For each checkout, stop at the earliest limit set by the user, repository policy and `delivery`.
+For each checkout, respect the user request, repository policy and the spec's `delivery` limit when present.
+An existing PR or MR alone grants no permission to push.
 Check permission for each write. Use `--auto` only for unattended work the user requested.
 It grants no additional permissions. If both flags appear, follow `--local-only`.
 
@@ -67,7 +81,7 @@ Ask once at the point of need unless the user reserved the action.
 
 ## Validate the candidate
 
-For each committed candidate, require `python3 <plugin-root>/scripts/delivery_spec.py <SHA> <spec>`
+For each committed candidate with a tracked spec, require `python3 <plugin-root>/scripts/delivery_spec.py <SHA> <spec>`
 to exit 0 before the first review round or push. Resolve any mismatch against the tracked spec.
 After a change, repeat validation for the new SHA.
 
