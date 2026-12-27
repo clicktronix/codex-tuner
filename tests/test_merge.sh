@@ -111,7 +111,7 @@ case "$1 $2" in
       head=0000000000000000000000000000000000000000
     fi
     base="$TEST_BASE"
-    state="${TEST_MERGE_STATE:-CLEAN}"
+    state="${TEST_MERGE_STATE-CLEAN}"
     if [ -n "${TEST_UNKNOWN_UNTIL:-}" ] && [ "$count" -gt 1 ] && [ "$count" -le "$TEST_UNKNOWN_UNTIL" ]; then state=UNKNOWN; fi
     target="${TEST_PR_BASE_REF:-main}"
     if [ "${TEST_RETARGET_AFTER_CHECK:-}" = 1 ] && [ "$count" -gt 1 ]; then target=other; fi
@@ -135,6 +135,14 @@ case "$1 $2" in
         (if $verified != "" then {user:{login:"tester"},body:("codex-tuner-verified: " + $verified + "\ntest passed")} else empty end)]]'
     ;;
   'api repos/team/repo/pulls/1/reviews')
+    if [ -n "${TEST_LATE_REVIEW:-}" ] && [ "$(cat "$TEST_PR_VIEW_COUNT")" -ge 3 ]; then
+      jq -nc --arg sha "$TEST_SHA" --arg state "$TEST_LATE_REVIEW" '
+        [[{id:12,user:{login:"tester"},commit_id:$sha,state:"COMMENTED",submitted_at:"2026-08-31T00:00:00Z",
+           body:("codex-tuner-verdict: APPROVE " + $sha)},
+          {id:13,user:{login:"tester"},commit_id:$sha,state:$state,author_association:"OWNER",
+           submitted_at:"2026-09-01T00:00:00Z",body:("codex-tuner-verdict: REQUEST_CHANGES " + $sha)}]]'
+      exit 0
+    fi
     jq -nc --arg sha "$TEST_SHA" --arg verdict "${TEST_VERDICT:-APPROVE}" --argjson extra "${TEST_OTHER_REVIEWS:-[]}" '
       [[{id:12,user:{login:"tester"},commit_id:$sha,state:"COMMENTED",submitted_at:"2026-08-31T00:00:00Z",
          body:("codex-tuner-verdict: " + $verdict + " " + $sha + "\nreview")}] + $extra]'
@@ -169,14 +177,15 @@ chmod +x "$BIN/gh"
 # TEST_CAND overrides the candidate SHA (default: the fixture's original candidate).
 run_merge() {
   rm -f "$T/pr-view-count" "$T/read-count" "$T/advanced-during-review"
-  local cand="${TEST_CAND:-$SHA}"
+  local cand="${TEST_CAND:-$SHA}" mode=--check-only
+  if [ "${TEST_REAL_MERGE:-}" = 1 ]; then mode=""; fi
   (cd "$REPO" && PATH="$BIN:$PATH" TEST_SHA="$cand" TEST_BASE="${TEST_REVIEW_BASE:-$BASE}" \
     TEST_PR_VIEW_COUNT="$T/pr-view-count" \
     TEST_PR_BASE_REF="${TEST_PR_BASE_REF:-main}" TEST_REVIEWER="$REVIEWER" \
     TEST_MOVE_AFTER_CHECK="${TEST_MOVE_AFTER_CHECK:-}" \
     TEST_MOVE_BASE_AFTER_CHECK="${TEST_MOVE_BASE_AFTER_CHECK:-}" \
     TEST_CHECKS_ARGV="$T/checks-argv" \
-    "$MERGE" "$@" --check-only "${TEST_PR:-1}" squash "$cand" task-review \
+    "$MERGE" "$@" $mode "${TEST_PR:-1}" squash "$cand" task-review \
     "${TEST_ARG_BASE:-$BASE}" "${TEST_SPEC:-docs/spec.md}")
 }
 
@@ -367,6 +376,21 @@ if TEST_UNKNOWN_UNTIL=9 run_merge 2>"$T/error"; then
   echo "FAIL an uncomputed merge state passed the preflight" >&2; exit 1
 fi
 grep -q 'has not computed mergeability' "$T/error"
+for real in 0 1; do
+  for late in COMMENTED CHANGES_REQUESTED; do
+    if TEST_REAL_MERGE="$real" TEST_UNKNOWN_UNTIL=2 TEST_LATE_REVIEW="$late" run_merge 2>"$T/error"; then
+      echo "FAIL ignored $late after UNKNOWN"; exit 1
+    fi
+    if [ "$late" = COMMENTED ]; then grep -q 'is not an approval' "$T/error"
+    else grep -q 'requested changes' "$T/error"; fi
+  done
+  for state in DIRTY ""; do
+    if TEST_REAL_MERGE="$real" TEST_MERGE_STATE="$state" run_merge 2>"$T/error"; then
+      echo "FAIL accepted mergeStateStatus=$state"; exit 1
+    fi
+    grep -q 'cannot merge 1 with mergeStateStatus=' "$T/error"
+  done
+done
 # A review checker that fails without output leaves no dangling reason.
 if TEST_REVIEW_FAIL=1 run_merge 2>"$T/error"; then echo "FAIL a failed review check passed" >&2; exit 1; fi
 grep -q "did not approve thread 'task-review'$" "$T/error"

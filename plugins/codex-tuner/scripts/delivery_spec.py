@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-def read_spec(sha, name, *, local_only=False):
+def read_spec(sha, name):
     path = PurePosixPath(name)
     if not name or path.is_absolute() or '..' in path.parts or any(ord(c) < 32 or ord(c) == 127 for c in name):
         raise ValueError('invalid repository-relative spec path')
@@ -54,10 +54,7 @@ def read_spec(sha, name, *, local_only=False):
     if fields['branch'] == fields['target']:
         raise ValueError('target and task branch must differ')
     if fields.get('host') == 'pending' and fields.get('delivery') in ('draft', 'pr', 'merge'):
-        if not local_only:
-            raise ValueError('host: pending cannot deliver draft, pr or merge: settle the host before review')
-        # Older specs recorded a future publication even while the host was unknown.
-        fields['delivery'] = 'local'
+        raise ValueError('host: pending cannot deliver draft, pr or merge: settle the host before review')
     if fields.get('host') == 'local' and fields.get('delivery') not in ('local', 'merge'):
         raise ValueError('host: local needs delivery: local or merge')
     if fields.get('host') == 'local' and fields['delivery'] == 'merge':
@@ -72,8 +69,6 @@ def read_spec(sha, name, *, local_only=False):
 
 if __name__ == '__main__':
     try:
-        local_only = sys.argv[1:2] == ['--local-only']
-        args = sys.argv[2:] if local_only else sys.argv[1:]
-        print(json.dumps(read_spec(*args, local_only=local_only)))
+        print(json.dumps(read_spec(*sys.argv[1:])))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f'codex-tuner contract: {error}')
