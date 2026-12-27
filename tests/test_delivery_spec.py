@@ -57,6 +57,9 @@ class ReadSpecTest(unittest.TestCase):
         for delivery in ("draft", "pr", "merge"):
             with self.subTest(delivery=delivery):
                 self.refused(pending + "delivery: " + delivery + "\n", "host: pending")
+        self.refused(pending + "delivery: pr\nauto_ready: no\n", "host: pending")
+        out = subprocess.check_output([sys.executable, SCRIPT, "--local-only", "HEAD", "spec.md"], text=True)
+        self.assertIn('"delivery": "local"', out)
         self.read(pending)
         self.read(pending + "delivery: local\n")
 

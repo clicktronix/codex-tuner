@@ -180,13 +180,24 @@ else
   [ "${PASSED:-0}" -gt 0 ] 2>/dev/null || die "all $TOTAL $CI_LABEL CI checks on $SHA were skipped, so no CI ran on it. Run an applicable validation workflow on this candidate, or hand it off with CI unproved and merge pending."
 fi
 
-CURRENT_PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,headRefOid,baseRefName,headRefName,reviewDecision,mergeStateStatus 2>"$ERR")" \
-  || die "cannot re-read pull request '$PR' after CI: $(reason)"
-jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
-  .headRefOid == $head and .baseRefName == $target
-  and .headRefName == $branch
-  and .state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$CURRENT_PRJSON" >/dev/null \
-  || die "PR head or base changed while merge readiness was checked, or the PR is no longer ready"
+read_current_pr() {
+  STATE="$(pr view "$PR" --json state,isDraft,isCrossRepository,headRefOid,baseRefName,headRefName,reviewDecision,mergeStateStatus 2>"$ERR")" \
+    || die "cannot re-read pull request '$PR' after CI: $(reason)"
+  jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
+    .headRefOid == $head and .baseRefName == $target
+    and .headRefName == $branch
+    and .state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$STATE" >/dev/null \
+    || die "PR head or base changed while merge readiness was checked, or the PR is no longer ready"
+}
+read_current_pr
+if [ -n "$CHECK_ONLY" ]; then
+  # Check the pinned candidate on every poll, before the final local and target checks.
+  for _ in 1 2 3; do
+    jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null && break
+    sleep 1
+    read_current_pr
+  done
+fi
 [ "$(git -C "$ROOT" rev-parse HEAD)" = "$SHA" ] && clean \
   || die "local candidate changed during checks"
 if [ "${REVIEW:-claude}" = claude ]; then
@@ -196,14 +207,6 @@ fi
 check_target
 
 if [ -n "$CHECK_ONLY" ]; then
-  # GitHub computes mergeability on demand and first answers UNKNOWN.
-  STATE="$CURRENT_PRJSON"
-  for _ in 1 2 3; do
-    jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null && break
-    sleep 1
-    STATE="$(pr view "$PR" --json reviewDecision,mergeStateStatus 2>"$ERR")" \
-      || die "cannot re-read pull request '$PR': $(reason)"
-  done
   DECISION="$(jq -r '"reviewDecision=\(.reviewDecision | select(. != null and . != "") // "none") mergeStateStatus=\(.mergeStateStatus // "unknown")"' <<< "$STATE")"
   jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null \
     || die "GitHub has not computed mergeability for $PR yet ($DECISION); retry"

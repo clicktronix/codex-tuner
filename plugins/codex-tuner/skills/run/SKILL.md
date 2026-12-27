@@ -69,6 +69,8 @@ path before review. When permitted, stage intended paths, inspect the staged dif
 branch and integrate the target. Offline, use the known base and mark this pending. Then record the
 base, full HEAD and tree. For a committed candidate, before the first round run
 `python3 <plugin-root>/scripts/delivery_spec.py <SHA> <spec>`; it must exit 0.
+For a `--local-only` run, pass `--local-only` before the SHA. Older plans with a pending host
+then stay local. Resolve the host and validate again without this flag before publication.
 
 Run [verify](../verify/SKILL.md) on that commit or the actual worktree. Supply the spec, base,
 checkout, prior checks and a private evidence file outside the checkout. Read the record,

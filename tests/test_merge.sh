@@ -107,7 +107,7 @@ case "$1 $2" in
     [ ! -f "$TEST_PR_VIEW_COUNT" ] || count="$(cat "$TEST_PR_VIEW_COUNT")"
     count=$((count + 1)); printf '%s\n' "$count" > "$TEST_PR_VIEW_COUNT"
     head="${TEST_HEAD:-$TEST_SHA}"
-    if [ "${TEST_MOVE_AFTER_CHECK:-}" = 1 ] && [ "$count" -gt 1 ]; then
+    if [ -n "${TEST_MOVE_AFTER_CHECK:-}" ] && [ "$count" -gt "$TEST_MOVE_AFTER_CHECK" ]; then
       head=0000000000000000000000000000000000000000
     fi
     base="$TEST_BASE"
@@ -359,6 +359,10 @@ printf '%s' "$output" | grep -q 'merge queue'
 if printf '%s' "$output" | grep -q 'would merge'; then echo "FAIL a blocked PR reported as mergeable" >&2; exit 1; fi
 # GitHub computes mergeability on demand: UNKNOWN is read again, and never reported as mergeable.
 TEST_UNKNOWN_UNTIL=2 run_merge >/dev/null || { echo "FAIL a state that settled on the second read was refused" >&2; exit 1; }
+if TEST_UNKNOWN_UNTIL=2 TEST_MOVE_AFTER_CHECK=2 run_merge 2>"$T/error"; then
+  echo 'FAIL head changed while waiting for mergeability'; exit 1
+fi
+grep -q 'PR head or base changed' "$T/error"
 if TEST_UNKNOWN_UNTIL=9 run_merge 2>"$T/error"; then
   echo "FAIL an uncomputed merge state passed the preflight" >&2; exit 1
 fi
