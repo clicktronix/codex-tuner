@@ -19,6 +19,8 @@ use the known local base and defer publication. Check primary docs for versioned
 
 Identify the desired behaviour, owner, affected boundaries and proof for each criterion.
 Consider persistence, concurrency, identity and recovery for stateful changes.
+To prove an effect is absent, require the same check to detect it in a safe control case.
+For example, confirm the check sees a normal write before testing read-only mode.
 For visual work follow [visual acceptance](../../references/verification.md#visual-acceptance).
 Record a failing check or observable baseline. If a fact needs an experiment, make it the first implementation step.
 

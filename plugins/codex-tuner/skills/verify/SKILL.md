@@ -5,4 +5,6 @@ description: Verify an agreed outcome against the actual behaviour, including UI
 
 # Verify
 
-Follow [acceptance evidence](../../references/verification.md) to choose, run and record a decisive check for each acceptance criterion. Distinguish a passing assertion, an observed runtime result and an outstanding human decision. For a verification-only request, return the results and reproducible failures to the owner. During a run, fix authorized defects and recheck the affected criteria before handing the evidence to review.
+Follow [acceptance evidence](../../references/verification.md) for each criterion.
+For verification alone, return the results and reproducible failures to the owner.
+During a run, fix authorized defects and recheck affected criteria before review.

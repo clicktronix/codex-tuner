@@ -19,9 +19,9 @@ For anything beyond status, [resume safely](#resume-safely) before acting.
 Queue [heavy checks](../../references/resources.md#heavy-checks) even for a single fix.
 
 - **Status or unclear intent.** [Report](#report) and stop. No edits, replies, reruns or other writes.
-- **Comments only.** Check every comment against the code. Fix confirmed issues within scope,
-  test affected behaviour and callers, and push only when authorized. Reply to each thread with
-  evidence or a blocker when allowed. Report and stop before unrelated work, CI reruns, readiness or merge.
+- **Comments only.** Check each comment against the code. [Fix confirmed findings](#fix-confirmed-findings)
+  and push only when authorized. When allowed, reply to each thread with evidence or a blocker.
+  Report and stop before unrelated work, CI reruns, readiness or merge.
 - **Get ready.** Address open comments, review the candidate and run the checks available within scope.
   Hand off the blockers or the checked merge command. Leave the merge to the user.
 - **Merge.** Require explicit permission for this request. Complete any missing readiness steps and
@@ -129,11 +129,18 @@ Read [delivery routes](references/routes.md) before the first remote write. Once
 recorded, push its candidate when authorized, then publish the verdict from its receipt. If the
 host is offline, keep the receipt, continue safe fixes and publish it after a push that contains its SHA.
 
-Fix confirmed issues in scope and integrate the target if it advanced. Run affected tests,
-[validate](#validate-the-candidate), [verify](../verify/SKILL.md) and review the new candidate. If all findings are refuted or waived without changes, get a fresh verdict on that SHA.
+[Fix confirmed findings](#fix-confirmed-findings) and integrate the target if it advanced.
+Run checks affected by integration, [validate](#validate-the-candidate), [verify](../verify/SKILL.md)
+and review the new candidate. If all findings are refuted or waived without changes, get a
+fresh verdict on that SHA.
 When rounds run out, report pending approval once and continue safe work. Ask the user
 how many more rounds to allow (1 to 7), then have the companion renew the same thread with
 `--rounds <n>`.
+
+### Fix confirmed findings
+
+Trace invalid state to its source. Search affected callers for the same cause and fix in-scope
+instances together. Test the changed behaviour and its callers.
 
 ## Finish at the authorized stage
 

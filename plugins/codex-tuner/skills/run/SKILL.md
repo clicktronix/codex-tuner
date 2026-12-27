@@ -26,8 +26,12 @@ delivery in the native plan. Use Goal mode only when requested and available.
 ## 2. Implement and prove
 
 Run the spec's first failing check and confirm it fails for the expected reason. For docs or
-configuration, record an observable baseline. Implement the change, run focused checks and
-[verify acceptance](../../references/verification.md), including failure cases.
+configuration, record an observable baseline. For performance work, identify the bottleneck first.
+
+Implement the change, run focused checks and [verify acceptance](../../references/verification.md),
+including failure cases. For each optimisation, record the measurements and decision.
+Drop your own isolated optimisation if it breaks behaviour or yields no measurable gain.
+Preserve independent fixes.
 
 When delegation is authorized, run independent pieces of work with disjoint ownership in parallel.
 Handle a lone piece yourself unless isolation helps, for example with large debugging logs.
