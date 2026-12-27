@@ -27,7 +27,7 @@ Use [disposable environments](resources.md) for repeated writes, process termina
 | Concurrency | Use competing clients and check the resulting state. |
 | Retryable write | Test concurrent duplicates. Separately, drop the response after success and trigger the real client's retry. Verify one effect per operation. With idempotency keys, verify retries reuse the key and a separate operation with identical inputs gets its own key and effect. |
 | Crash recovery | Terminate the worker at the failure point. Check persisted state from a fresh process. A caught exception exercises a different path. |
-| Performance | Alternate base and candidate with equivalent inputs, cache state and measurement budget. Validate completed work and outputs. Report errors, run count, median and spread. If noise could explain the gain, report `NOT PROVED`. |
+| Performance | Alternate base and candidate with equivalent inputs, cache state and measurement budget. Validate completed work and outputs. Report errors, run count, median and spread. If noise could explain the gain, the improvement remains unproved. |
 | Intermittent failure | Run the same number of attempts before and after. Report failures and total attempts for each. |
 | Changed CI gate | Run the CI command on isolated fixtures. Clean input must pass. A violation and a checker error must each block. Test both sides of any threshold. For a build guard, inspect the artefact too. |
 
@@ -43,8 +43,9 @@ mocks, static inspection and pending human decisions. Simulated events cannot es
 browser behaviour. Name prerequisites supplied by hand and those still missing on the target.
 Omit secret and personal values. Publish only when authorized.
 
-Reviewers check coverage and evidence against the criteria and candidate. Keep failures, gaps
-and owner decisions beside the affected criterion. Resolve blocking gaps before claiming completion.
+Mark each criterion without decisive evidence `NOT PROVED: <what is missing>`.
+Keep failures and owner decisions beside the affected criterion. Reviewers check coverage
+and evidence against the criteria and candidate. Resolve blocking gaps before claiming completion.
 
 ## Visual acceptance
 
