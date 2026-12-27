@@ -36,13 +36,25 @@ def has_record(notes, marker):
 
 def overwritten(old, new, worktree):
     """Untracked files, ignored ones included, that a fast-forward to `new` would replace."""
-    def listed(*args, cwd=None):
-        return [PurePosixPath(name) for name in git(*args, cwd=cwd).split('\0') if name]
+    # Probe the target volume, which can differ from the candidate checkout.
+    marker = Path(worktree) / '.git'
+    alias = marker.with_name('.GIT')
+    ignore_case = alias.exists() and alias.samefile(marker)
 
-    added = set(listed('diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', old, new))
+    def key(name):
+        return PurePosixPath(name.casefold() if ignore_case else name)
+
+    def listed(*args, cwd=None):
+        return [name for name in git(*args, cwd=cwd).split('\0') if name]
+
+    added = {key(name) for name in listed('diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', old, new)}
     folders = {folder for path in added for folder in path.parents}
-    return [str(path) for path in listed('ls-files', '-z', '--others', cwd=worktree)
-            if path in folders or added & {path, *path.parents}]
+    lost = []
+    for name in listed('ls-files', '-z', '--others', cwd=worktree):
+        path = key(name)
+        if path in folders or added & {path, *path.parents}:
+            lost.append(name)
+    return lost
 
 
 def merge(args):

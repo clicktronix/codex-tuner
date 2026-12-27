@@ -132,27 +132,31 @@ if [ -n "$DELIVERY" ]; then
         and (.body | split("\n")[1:] | any(test("[^[:space:]]"))))' <<< "$COMMENTS" >/dev/null \
     || die "missing verification evidence for $SHA"
 fi
-REVIEWS="$(api "repos/$PROJECT/pulls/$PR/reviews" --paginate --slurp)" || die "cannot read PR review records"
-# An owner's, member's or collaborator's standing request for changes stops the merge: the latest review of
-# each such account that approves, requests changes or is dismissed is that account's standing. The user's own
-# account counts too, since codex-tuner only comments.
-OBJECTIONS="$(jq -r '
-  [.[][] | select(((.author_association // "") | IN("OWNER", "MEMBER", "COLLABORATOR")) and ((.state // "") | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
-  | group_by(.user.login) | map(sort_by(.submitted_at // "", .id) | last | select(.state == "CHANGES_REQUESTED") | .user.login)
-  | join(", ")' <<< "$REVIEWS")" || die "cannot read PR review records"
-[ -z "$OBJECTIONS" ] \
-  || die "$OBJECTIONS requested changes on $PR. Answer the review and ask for another one, or have the user dismiss it on GitHub"
-VERDICT="$(jq -r --arg sha "$SHA" --arg me "$ME" '
-  [.[][] | select(.commit_id == $sha and .user.login == $me and .state == "COMMENTED")
-    | . + {first: ((.body // "") | split("\n")[0] | sub("[ \\t\\r]+$"; ""))}
-    | select(.first == ("codex-tuner-verdict: APPROVE " + $sha)
-          or .first == ("codex-tuner-verdict: REQUEST_CHANGES " + $sha))]
-  | sort_by(.submitted_at, .id) | last | .first // ""' <<< "$REVIEWS")"
-case "$VERDICT" in
-  "codex-tuner-verdict: APPROVE $SHA") ;;
-  "") die "no codex-tuner verdict from $ME on $SHA" ;;
-  *) die "the latest codex-tuner verdict on $SHA is not an approval: $VERDICT" ;;
-esac
+check_reviews() {
+  local REVIEWS OBJECTIONS VERDICT
+  REVIEWS="$(api "repos/$PROJECT/pulls/$PR/reviews" --paginate --slurp)" || die "cannot read PR review records"
+  # An owner's, member's or collaborator's standing request for changes stops the merge: the latest review of
+  # each such account that approves, requests changes or is dismissed is that account's standing. The user's own
+  # account counts too, since codex-tuner only comments.
+  OBJECTIONS="$(jq -r '
+    [.[][] | select(((.author_association // "") | IN("OWNER", "MEMBER", "COLLABORATOR")) and ((.state // "") | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
+    | group_by(.user.login) | map(sort_by(.submitted_at // "", .id) | last | select(.state == "CHANGES_REQUESTED") | .user.login)
+    | join(", ")' <<< "$REVIEWS")" || die "cannot read PR review records"
+  [ -z "$OBJECTIONS" ] \
+    || die "$OBJECTIONS requested changes on $PR. Answer the review and ask for another one, or have the user dismiss it on GitHub"
+  VERDICT="$(jq -r --arg sha "$SHA" --arg me "$ME" '
+    [.[][] | select(.commit_id == $sha and .user.login == $me and .state == "COMMENTED")
+      | . + {first: ((.body // "") | split("\n")[0] | sub("[ \\t\\r]+$"; ""))}
+      | select(.first == ("codex-tuner-verdict: APPROVE " + $sha)
+            or .first == ("codex-tuner-verdict: REQUEST_CHANGES " + $sha))]
+    | sort_by(.submitted_at, .id) | last | .first // ""' <<< "$REVIEWS")"
+  case "$VERDICT" in
+    "codex-tuner-verdict: APPROVE $SHA") ;;
+    "") die "no codex-tuner verdict from $ME on $SHA" ;;
+    *) die "the latest codex-tuner verdict on $SHA is not an approval: $VERDICT" ;;
+  esac
+}
+check_reviews
 
 if [ "$CI_MODE" = none ]; then
   { [ -n "$NONE_REPORTED" ] || [ "${TOTAL:-0}" -eq 0 ]; } 2>/dev/null \
@@ -180,36 +184,43 @@ else
   [ "${PASSED:-0}" -gt 0 ] 2>/dev/null || die "all $TOTAL $CI_LABEL CI checks on $SHA were skipped, so no CI ran on it. Run an applicable validation workflow on this candidate, or hand it off with CI unproved and merge pending."
 fi
 
-CURRENT_PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,headRefOid,baseRefName,headRefName,reviewDecision,mergeStateStatus 2>"$ERR")" \
-  || die "cannot re-read pull request '$PR' after CI: $(reason)"
-jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
-  .headRefOid == $head and .baseRefName == $target
-  and .headRefName == $branch
-  and .state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$CURRENT_PRJSON" >/dev/null \
-  || die "PR head or base changed while merge readiness was checked, or the PR is no longer ready"
+read_current_pr() {
+  STATE="$(pr view "$PR" --json state,isDraft,isCrossRepository,headRefOid,baseRefName,headRefName,reviewDecision,mergeStateStatus 2>"$ERR")" \
+    || die "cannot re-read pull request '$PR' after CI: $(reason)"
+  jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
+    .headRefOid == $head and .baseRefName == $target
+    and .headRefName == $branch
+    and .state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$STATE" >/dev/null \
+    || die "PR head or base changed while merge readiness was checked, or the PR is no longer ready"
+}
+read_current_pr
+# Poll for both paths. A conflict or incomplete response cannot establish readiness.
+for _ in 1 2 3; do
+  jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null && break
+  sleep 1
+  read_current_pr
+done
+MERGE_STATE="$(jq -r '.mergeStateStatus // empty' <<< "$STATE")"
+case "$MERGE_STATE" in
+  CLEAN|HAS_HOOKS|BEHIND|UNSTABLE|BLOCKED) ;;
+  UNKNOWN) die "GitHub has not computed mergeability for $PR yet; retry" ;;
+  *) die "cannot merge $PR with mergeStateStatus=${MERGE_STATE:-missing}" ;;
+esac
 [ "$(git -C "$ROOT" rev-parse HEAD)" = "$SHA" ] && clean \
   || die "local candidate changed during checks"
 if [ "${REVIEW:-claude}" = claude ]; then
   bash "$SCRIPTS/check-review.sh" "$THREAD" "$SHA" "$BASE" "$SPEC" >/dev/null || exit 1
 fi
+# The authenticated verdict and other reviewers' standing can change while we wait.
+check_reviews
 # Last, because the checks above take time and --match-head-commit pins only the PR head.
 check_target
 
 if [ -n "$CHECK_ONLY" ]; then
-  # GitHub computes mergeability on demand and first answers UNKNOWN.
-  STATE="$CURRENT_PRJSON"
-  for _ in 1 2 3; do
-    jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null && break
-    sleep 1
-    STATE="$(pr view "$PR" --json reviewDecision,mergeStateStatus 2>"$ERR")" \
-      || die "cannot re-read pull request '$PR': $(reason)"
-  done
   DECISION="$(jq -r '"reviewDecision=\(.reviewDecision | select(. != null and . != "") // "none") mergeStateStatus=\(.mergeStateStatus // "unknown")"' <<< "$STATE")"
-  jq -e '.mergeStateStatus != "UNKNOWN"' <<< "$STATE" >/dev/null \
-    || die "GitHub has not computed mergeability for $PR yet ($DECISION); retry"
   printf 'GitHub: %s\n' "$DECISION"
   RESULT="would merge"
-  if jq -e '.mergeStateStatus == "BLOCKED"' <<< "$STATE" >/dev/null; then
+  if [ "$MERGE_STATE" = BLOCKED ]; then
     printf 'GitHub blocks %s: it waits for an approval, a check, another branch rule or the merge queue\n' "$PR"
     RESULT="codex-tuner checks passed for"
   fi
