@@ -39,7 +39,7 @@ class Contracts(unittest.TestCase):
                     self.assertTrue((p.parent / target).exists())
 
     def test_rule_and_board_procedures_are_reachable(self):
-        for skill in ('run', 'deep-review'):
+        for skill in ('run', 'delivery', 'deep-review'):
             text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text()
             self.assertIn('](../../assets/agent-rules/instruction.md)', text)
         spec = (PLUGIN / 'skills/spec/SKILL.md').read_text()

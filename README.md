@@ -1,21 +1,36 @@
 # codex-tuner
 
-Five Codex skills, based on [the shared cc-tuner workflow](docs/plans/2026-12-07-align-cc-tuner-source.md).
+Six Codex skills, based on [the shared cc-tuner workflow](docs/plans/2026-12-07-align-cc-tuner-source.md).
 Codex can select them automatically, except `setup`, which you invoke by name.
 
 - `$codex-tuner:spec <issue | description>` defines the outcome and checks. Use `--groom` to prepare an issue for later.
-- `$codex-tuner:run [--auto | --local-only] <spec | task>` implements, verifies and reviews the change.
+- `$codex-tuner:run [--auto | --local-only] <spec | task>` implements and verifies the change, then continues in delivery.
 - `$codex-tuner:verify` checks acceptance criteria against [observed results](plugins/codex-tuner/references/verification.md).
+- `$codex-tuner:delivery <PR or MR> <request>` resumes an existing change at the requested stage.
 - `$codex-tuner:deep-review` audits the full change and its consumers.
 - `$codex-tuner:setup [doctor|install] [section]` diagnoses the repository by default. Choose `install` to configure it.
 
 ## Running a task
 
 Choose `--local-only` to keep work local or `--auto` to run unattended within the
-[agreed scope](plugins/codex-tuner/skills/run/SKILL.md#delivery-scope). Codex uses its native plan and
+[agreed scope](plugins/codex-tuner/skills/delivery/SKILL.md#delivery-scope). Codex uses its native plan and
 starts a goal only on request. See [test cadence](plugins/codex-tuner/skills/run/SKILL.md#2-implement-and-prove),
-[delivery routes](plugins/codex-tuner/skills/run/references/delivery.md) and
+[delivery routes](plugins/codex-tuner/skills/delivery/references/routes.md) and
 [task resources](plugins/codex-tuner/references/resources.md). Heavy checks share a queue with cc-tuner.
+
+## Working with an existing PR or MR
+
+Use [delivery](plugins/codex-tuner/skills/delivery/SKILL.md) even when another session opened the request.
+
+| Request | Where it stops |
+| --- | --- |
+| `$codex-tuner:delivery <url> status` | Read-only report on the current head, reviews, CI and blockers. |
+| `$codex-tuner:delivery <url> handle comments` | Check the feedback, test confirmed fixes and answer the threads within scope. |
+| `$codex-tuner:delivery <url> get ready` | Complete authorized reviews and checks, then hand off before merge. |
+| `$codex-tuner:delivery <url> merge` | Merge this verified candidate if policy and spec permit it. Confirm the result. |
+
+Without a tracked spec, delivery can inspect the change and address feedback locally.
+Publishing fixes and merging require a validated spec. `--auto` grants no extra permissions.
 
 ## Repository setup
 

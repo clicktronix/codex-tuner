@@ -417,6 +417,7 @@ def validate(root: Path) -> list[str]:
     expected_skills = {
         "spec": True,
         "run": True,
+        "delivery": True,
         "deep-review": True,
         "verify": True,
         "setup": False,
