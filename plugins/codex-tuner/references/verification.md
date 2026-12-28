@@ -8,8 +8,8 @@
    cover the candidate. Cite the source and explain why. Rerun affected checks for changed
    inputs, missing proof or uncertainty. Verification alone requires no second full suite.
 3. For a running service, confirm the instance, build and data match the candidate.
-   If uncertain, start an isolated instance or report the gap. For tests, confirm the intended
-   cases ran and asserted the behaviour. An empty selection or skipped entry proves nothing.
+   If uncertain, start an isolated instance or report the gap. [Check test setup](../skills/run/SKILL.md#2-implement-and-prove).
+   Confirm the intended cases ran and asserted the behaviour. Skipped or empty runs prove nothing.
 4. If a runbook step fails, check the build and prerequisites. Use the agreed criterion to
    distinguish stale instructions, a broken test tool and a product regression. Keep the
    criterion unchanged.

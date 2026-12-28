@@ -92,12 +92,13 @@ Review the full diff against acceptance criteria and repository standards. Run
 production files or 500 production lines, spans several repositories or services, or touches a
 sensitive surface: authentication, secrets, migrations, destructive data operations, public APIs,
 persisted schemas, billing, or CI and deployment. A mechanical change off those surfaces needs only
-your own check instead. Deep-review does not replace the required verdict below. If a reviewer is
+your own check instead. Dependency upgrades are never mechanical. Check the intervening release notes
+and affected callers. Neither review replaces the required verdict. If a reviewer is
 unavailable, review locally and keep required approval pending. Validate findings against
 the source and consumers. Retain evidence for refuted findings.
 
 For uncommitted work, `delivery: local` or `--local-only`, stop here. Return the base, changed and
-new paths, acceptance evidence, findings and next reserved action. Only a clean commit can
+new paths, acceptance evidence, findings, [decisions](#decisions) and next reserved action. Only a clean commit can
 receive approval for a specific SHA. Keep the review private when publication is reserved.
 
 ## Review rounds
@@ -157,15 +158,27 @@ Before any merge, prove each open acceptance criterion or record the owner's wai
 
 - Close each `[eyes]` criterion with a person's look, the machine replacement the spec names or the
   owner's waiver. Note it in the verification record, not in the reviewed spec.
-- Confirm the spec's `rollout` prerequisite with its command.
 
 For coupled repositories, verify combined acceptance from the primary spec and check all routes
 before the first merge. Report landed and pending commits on partial delivery.
 Follow the selected [route](references/routes.md) to its authorized limit. After an observed
 merge follow [SDLC procedures](../run/references/sdlc.md#merge-and-cleanup).
 
+### Rollout
+
+Immediately before each merge attempt or merge handoff, check the spec's prerequisites.
+Repeat any [recovery record](../spec/SKILL.md#establish-the-outcome) in full to the user.
+For backups, hold the merge only for what has to be saved before it.
+Run any `rollout` command and include it in every merge handoff. Hold the merge and report
+any unconfirmed prerequisite.
+
 ## Report
 
 Name the request and title, head SHA and target, stage reached, review method and latest verdict
 with its SHA, unanswered comments, tests and CI, unproved criteria and who can unblock the next
 step. Label missing evidence as unknown. A queued merge stays pending until the host confirms it.
+
+### Decisions
+
+Explain consequential decisions you made, their effects and how to revisit them. For each open
+choice, recommend one option and name its risk.
