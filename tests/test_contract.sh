@@ -35,6 +35,9 @@ require "$DELIVERY" '../deep-review/SKILL.md'
 require "$DELIVERY" 'scripts/delivery_spec.py'
 require "$DELIVERY" 'scripts/check-review.sh'
 require "$DELIVERY" '$codex-cc-triage:claude-review --required'
+for term in --integration --closing NO_FINDINGS ROUND_COMPLETED; do
+  require "$DELIVERY" "$term"
+done
 require "$DELIVERY" 'No edits, replies, reruns or other writes.'
 require "$DELIVERY" 'Report and stop before unrelated work, CI reruns, readiness or merge.'
 require "$DELIVERY" 'Leave the merge to the user.'

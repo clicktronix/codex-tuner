@@ -44,15 +44,23 @@ export FAKE_CLAUDE_ARGS_LOG="$sandbox_dir/args" FAKE_CLAUDE_PROMPT_LOG="$sandbox
 export FAKE_CLAUDE_RESULT=APPROVE
 unset CODEX_CC_TRIAGE_STATE_DIR
 gate="$bridge/review-state.sh"
-begin="$(bash "$gate" begin bridge --base "$base" --spec "$spec")"
-[[ "$begin" == *attempt=1/7* ]]
-claim="${begin##* claim=}"; claim="${claim%% *}"
-header="$(bash "$gate" header bridge)"
-printf '%s\n%s\n' "$header" 'Review this candidate. End with APPROVE or REQUEST_CHANGES.' |
-  bash "$bridge/claude-thread.sh" dispatch review bridge "$base" >/dev/null
-bash "$gate" record bridge foreground "$claim" > "$sandbox_dir/round"
-CODEX_HOME="$sandbox_dir/codex" bash "$tuner/check-review.sh" bridge "$sha" "$base" "$spec" > "$sandbox_dir/checked"
-cmp "$sandbox_dir/round" "$sandbox_dir/checked"
+review_candidate() {
+  local begin claim header
+  begin="$(bash "$gate" begin bridge --base "$base" --spec "$spec" "$@")"
+  [[ "$begin" == *attempt=1/1* ]]
+  claim="${begin##* claim=}"; claim="${claim%% *}"
+  header="$(bash "$gate" header bridge)"
+  case "$1" in
+    --integration) [[ "$header" == *"INTEGRATION_ROUND:"*"$(git rev-parse HEAD^2)"*"$(git rev-parse HEAD^1)"* ]] ;;
+    --closing) [[ "$header" == *"CLOSING_ROUND:"*"$(git rev-parse HEAD^)..$sha"* ]] ;;
+  esac
+  printf '%s\n%s\n' "$header" 'Review this candidate. End with APPROVE or REQUEST_CHANGES.' |
+    bash "$bridge/claude-thread.sh" dispatch review bridge "$base" >/dev/null
+  bash "$gate" record bridge foreground "$claim" > "$sandbox_dir/round"
+  CODEX_HOME="$sandbox_dir/codex" bash "$tuner/check-review.sh" bridge "$sha" "$base" "$spec" > "$sandbox_dir/checked"
+  cmp "$sandbox_dir/round" "$sandbox_dir/checked"
+}
+review_candidate --cap 1
 local_record="$(python3 "$tuner/finish-review.py" "$sandbox_dir/checked")"
 [[ "$local_record" == *"codex-tuner-verdict: APPROVE $sha"* ]]
 git notes --ref=codex-tuner add -m "codex-tuner-verdict: APPROVE $sha
@@ -61,9 +69,24 @@ Producer and consumer agree on the candidate and full spec path.
 codex-tuner-local-ci: $sha bridge integration passed" "$sha"
 CODEX_HOME="$sandbox_dir/codex" python3 "$tuner/local-merge.py" --check-only "$sha" bridge "$base" "$spec"
 [[ "$(git rev-parse main)" == "$base" ]]
-git -c commit.gpgsign=false commit --allow-empty -qm changed
+git switch -q main
+printf 'advanced\n' > target.txt
+git add -- target.txt
+git -c commit.gpgsign=false commit -qm advanced
+git switch -q task
+git -c commit.gpgsign=false merge --no-edit -q main
 if CODEX_HOME="$sandbox_dir/codex" bash "$tuner/check-review.sh" bridge "$(git rev-parse HEAD)" "$base" "$spec"; then
   echo 'FAIL an old approval covered a different commit' >&2; exit 1
 fi
-[[ "$(grep -cx -- '-p' "$FAKE_CLAUDE_ARGS_LOG")" == 1 ]]
-echo 'PASS cross-plugin exact-candidate handoff, stale refusal, one offline call and zero publications'
+sha="$(git rev-parse HEAD)"
+review_candidate --integration
+# A final check after approval required a fix. Its closing verdict covers only the new SHA.
+printf 'fixed\n' > target.txt
+git -c commit.gpgsign=false commit -qam 'fix target behaviour'
+sha="$(git rev-parse HEAD)"
+if CODEX_HOME="$sandbox_dir/codex" bash "$tuner/check-review.sh" bridge "$sha" "$base" "$spec"; then
+  echo 'FAIL the merge approval covered a later fix' >&2; exit 1
+fi
+review_candidate --closing
+[[ "$(grep -cx -- '-p' "$FAKE_CLAUDE_ARGS_LOG")" == 3 ]]
+echo 'PASS exact-candidate handoff, integration, closing, stale refusals and zero publications'

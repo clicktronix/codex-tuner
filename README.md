@@ -53,7 +53,7 @@ codex plugin marketplace add clicktronix/codex-tuner --ref main
 codex plugin add codex-tuner@codex-tuner
 ```
 
-Claude review requires codex-cc-triage 0.9.0 or newer.
+Claude review requires codex-cc-triage 0.10.0 or newer.
 
 ```sh
 codex plugin marketplace add clicktronix/codex-cc-triage --ref main
@@ -73,7 +73,7 @@ and hashes in `docs/cc-tuner-source.json` together.
 [Verify the pinned source](docs/plans/2026-12-07-align-cc-tuner.md#verify-the-pinned-source).
 Upgrades are manual until public distribution.
 
-With Codex CLI and a companion checkout, run `bash tests/companion-integration.sh ../codex-cc-triage`
+With Codex CLI and a companion checkout at 0.10.0 or newer, run `bash tests/companion-integration.sh ../codex-cc-triage`
 to test review and merge checks offline. Use Conventional Commits for PR titles because squash merges feed release-please.
 
 ## License

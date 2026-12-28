@@ -26,7 +26,7 @@ hook trust (`/hooks`) separately.
 
 Check `codex plugin list --json --marketplace <name>` for codex-tuner and codex-cc-triage.
 If Codex cannot load its configuration, resolve that error before diagnosing plugin availability.
-Claude review requires codex-cc-triage 0.9.0+ and an authenticated Claude CLI. Check
+Claude review requires codex-cc-triage 0.10.0+ and an authenticated Claude CLI. Check
 `claude --version`, authentication and the review skill without calling a model.
 
 Install or upgrade a plugin only on explicit request. Bare `install` covers repository files only.
