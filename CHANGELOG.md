@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/clicktronix/codex-tuner/compare/v0.13.0...v0.14.0) (2026-12-28)
+
+
+### Features
+
+* **delivery:** recheck target merges and final fixes with Claude ([#42](https://github.com/clicktronix/codex-tuner/issues/42)) ([016a0a7](https://github.com/clicktronix/codex-tuner/commit/016a0a7c83db97e7cefb125f3a96a51a1bd6dee6))
+
 ## [0.13.0](https://github.com/clicktronix/codex-tuner/compare/v0.12.0...v0.13.0) (2026-12-28)
 
 
