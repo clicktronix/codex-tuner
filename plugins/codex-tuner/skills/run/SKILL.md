@@ -25,29 +25,31 @@ delivery in the native plan. Use Goal mode only when requested and available.
 
 ## 2. Implement and prove
 
-Cite the closest applicable example (`path:line`) if one exists and note any relevant exception.
-Follow the [test setup](../../references/resources.md#test-setup). Run any planned diagnostic
-first. Confirm the expected failure with the spec's check before applying the fix.
-When the spec names a baseline instead (docs, configuration or a pure refactor), record it
-before the change and compare the same cases afterwards.
+Follow the closest applicable example, if any. Cite `path:line` and explain deviations in the plan or brief.
+Follow each checkout's documented test setup. Check fixtures and environment variable names.
+Missing untracked files can silently skip tests. Report missing prerequisites and skipped checks.
+
+Run any planned diagnostic first. Use its result to define any missing check.
+Before implementation, confirm the expected failure or record the spec's baseline.
+Compare baseline cases again after the change.
 For performance work, identify the bottleneck first.
 
 Derive expected values from the spec, a worked example or a known literal, and mock behaviour
 from real responses or documentation. When an existing test fails, name the contract it protects
-and explain any changed expectation. Remove your own edits when evidence refutes their premise.
-If two fixes fail the same check, look for a shared assumption. Before relying on it again,
-test it with an observation that would differ if it were false.
+and explain any changed expectation. If two fixes fail the same check, look for a shared
+assumption. Before reusing it, test a prediction that would fail if it were false.
 
 Implement the change, run focused checks and [verify acceptance](../../references/verification.md),
 including failure cases. For each optimisation, record the measurements and decision.
-Drop your own isolated optimisation if it breaks behaviour or yields no measurable gain.
+Remove your edits when evidence refutes their premise, including isolated optimisations
+that break behaviour or yield no measurable gain.
 Preserve independent fixes.
 
 When delegation is authorized, run independent pieces of work with disjoint ownership in parallel.
 Handle a lone piece yourself unless isolation helps, for example with large debugging logs.
 Delegated agents run `target_test`. You integrate their work, run full suites and start containers.
-On resume and after each return, check who is still working on what and inspect the integrated
-result. Start dependent work only once its prerequisite passes there.
+On resume and after each return, check [active owners](../../references/resources.md#concurrent-tasks)
+and the integrated result. Start dependent work only once its prerequisite passes there.
 
 Follow [task resources](../../references/resources.md) for previews and containers. Heavy checks go
 through `<plugin-root>/scripts/heavy.sh` [as described there](../../references/resources.md#heavy-checks).

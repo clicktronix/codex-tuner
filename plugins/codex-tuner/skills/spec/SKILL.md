@@ -15,29 +15,29 @@ latest decisions approved by the user or a maintainer and reopen one only on new
 other comments as proposals.
 For shared rules and branching follow [SDLC in Codex](../run/references/sdlc.md#shared-rule-in-codex).
 Confirm the target branch from Git. Inspect delivery, CI and review options. If offline,
-use the known local base and defer publication. Check primary docs for the dependency version
-the checkout resolves. If official sources disagree on a material point, test that version.
+use the known local base and defer publication.
 
+Match primary docs to the resolved dependency version. Test that version if official sources
+disagree on a material point.
 Before proposing a fix, reproduce the defect and distinguish its cause from alternatives.
-If blocked, plan a diagnostic step and name the observation that would distinguish the causes.
-Leave the fix to implementation. Before removing a non-obvious workaround, check why it was
-added and whether that reason still holds.
+If an experiment must wait, make it the first implementation step and name the decisive observation.
+Before removing a non-obvious workaround, check why it was added and whether that reason still holds.
 
 Identify the desired behaviour, owner, affected boundaries and proof for each criterion.
 Consider persistence, concurrency, identity and recovery for stateful changes.
 To prove an effect is absent, require the same check to detect it in a safe control case.
 For example, confirm the check sees a normal write before testing read-only mode.
 For visual work follow [visual acceptance](../../references/verification.md#visual-acceptance).
-If a fact needs an experiment, make it the first implementation step.
 
-For a pure refactor, specify the same cases to compare before and after, including affected
-error paths and the order of observable effects. For a scripted edit, keep the command with the task.
+Plan a failing check for features and fixes. Use a baseline for docs, configuration and
+pure refactors. For refactors include error paths and the order of observable effects.
+Put scripted edit commands in the implementation outline.
 
-If deployed versions overlap, test both against the intermediate schema. Retire the old form
-in a later delivery once no deployed reader or writer needs it.
+If old and new versions coexist during a schema change, test both against the intermediate schema.
+Retire the old form in a later delivery once no deployed reader or writer needs it.
 
-Show that a revert suffices before relying on it. Only when it leaves effects behind, record
-in the spec what remains, what to save first and how to recover.
+If a revert leaves effects behind, record what remains, what to save first and how to recover.
+Verify that a revert suffices before relying on it.
 
 Check available evidence before asking about material decisions. If installed, use the `grilling`
 skill for product choices and `domain-modeling` for vocabulary changes. Seek a read-only second opinion
@@ -59,7 +59,7 @@ Issue: <reference or none>
 - [ ] [eyes] <judgement> — <human step, machine replacement or dated owner waiver>
 
 ## Verification
-First failing check or baseline: <command and specific result>
+First failing check, diagnostic or baseline: <command and expected observation>
 target_test: <focused command for the affected behavior>
 full_test: <complete local validation command>
 full_test_cadence: per-candidate|per-batch
@@ -111,9 +111,8 @@ Name the primary spec, each contribution, dependencies and combined proof. Link 
 
 ## Handoff
 
-Present [decisions](../delivery/SKILL.md#decisions) together for approval.
-An approved issue or a direct implementation request with settled scope can supply agreement.
-Use a task branch when permitted. Stage only intended files
+Present [decisions](../delivery/SKILL.md#decisions) together. An approved issue or a direct implementation request with
+settled scope can supply agreement. Use a task branch when permitted. Stage only intended files
 and only when commits are authorized. Keep an uncommitted spec available for local work.
 
 Write issues, comments and board updates only with permission. With `tracker: none`, the spec

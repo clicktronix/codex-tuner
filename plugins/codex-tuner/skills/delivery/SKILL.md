@@ -92,8 +92,8 @@ Review the full diff against acceptance criteria and repository standards. Run
 production files or 500 production lines, spans several repositories or services, or touches a
 sensitive surface: authentication, secrets, migrations, destructive data operations, public APIs,
 persisted schemas, billing, or CI and deployment. A mechanical change off those surfaces needs only
-your own check. Dependency upgrades are never mechanical. Check the release notes between versions
-and the affected callers. Deep-review does not replace the required verdict below. If a reviewer is
+your own check instead. Dependency upgrades are never mechanical. Check the intervening release notes
+and affected callers. Neither review replaces the required verdict. If a reviewer is
 unavailable, review locally and keep required approval pending. Validate findings against
 the source and consumers. Retain evidence for refuted findings.
 
@@ -158,8 +158,6 @@ Before any merge, prove each open acceptance criterion or record the owner's wai
 
 - Close each `[eyes]` criterion with a person's look, the machine replacement the spec names or the
   owner's waiver. Note it in the verification record, not in the reviewed spec.
-- If the spec records [recovery steps](../spec/SKILL.md#establish-the-outcome), repeat the whole
-  record to the user before merging.
 
 For coupled repositories, verify combined acceptance from the primary spec and check all routes
 before the first merge. Report landed and pending commits on partial delivery.
@@ -168,9 +166,10 @@ merge follow [SDLC procedures](../run/references/sdlc.md#merge-and-cleanup).
 
 ### Rollout
 
-When the spec names a `rollout` prerequisite, run its command immediately before each merge
-attempt, retry or handoff. If it fails to confirm the prerequisite, hold the merge and report
-the blocker. Include the check with any merge command you hand over.
+Immediately before each merge attempt or merge handoff, check the spec's prerequisites.
+Repeat any [recovery record](../spec/SKILL.md#establish-the-outcome) in full to the user and confirm
+that everything it requires saving has been saved. Run any `rollout` command and include it in
+every merge handoff. Hold the merge and report any unconfirmed prerequisite.
 
 ## Report
 
