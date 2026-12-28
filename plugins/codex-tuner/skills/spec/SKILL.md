@@ -33,8 +33,8 @@ Plan a failing check for features and fixes. Use a baseline for docs, configurat
 pure refactors. For refactors include error paths and the order of observable effects.
 Put scripted edit commands in the implementation outline.
 
-If old and new versions coexist during a schema change, test both against the intermediate schema.
-Retire the old form in a later delivery once no deployed reader or writer needs it.
+If old and new versions coexist during a schema change, test both against the intermediate
+schema and retire the old form in a later delivery once no deployed reader or writer needs it.
 
 If a revert leaves effects behind, record what remains, what to save first and how to recover.
 Verify that a revert suffices before relying on it.

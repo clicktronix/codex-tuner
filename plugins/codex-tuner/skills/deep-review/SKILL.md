@@ -21,7 +21,7 @@ git --literal-pathspecs diff --no-ext-diff --no-textconv --find-renames --ignore
 - For a worktree audit, inspect both staged and unstaged diffs and read the untracked files from `git ls-files --others --exclude-standard -z`.
 - Include both endpoints of renames. Inspect submodule, binary and generated changes with the corresponding repository tools.
 - Group large changes by boundary. Assign independent areas to authorized read-only reviewers when available. Otherwise review sequentially. Reconcile overlaps and cover unassigned paths yourself.
-- Give reviewers the candidate, contract, constraints and evidence, including counterexamples. Omit your expected verdict.
+- Give each reviewer their paths, the relevant questions from step 2, the candidate, contract, constraints and evidence, including counterexamples. Omit your expected verdict.
 - Compare the paths you examined with the inventory and report what you skipped.
 
 1. Trace the complete diff to affected consumers and persistent data. Include repository-specific rules and changes to public behaviour.

@@ -167,9 +167,10 @@ merge follow [SDLC procedures](../run/references/sdlc.md#merge-and-cleanup).
 ### Rollout
 
 Immediately before each merge attempt or merge handoff, check the spec's prerequisites.
-Repeat any [recovery record](../spec/SKILL.md#establish-the-outcome) in full to the user and confirm
-that everything it requires saving has been saved. Run any `rollout` command and include it in
-every merge handoff. Hold the merge and report any unconfirmed prerequisite.
+Repeat any [recovery record](../spec/SKILL.md#establish-the-outcome) in full to the user.
+For backups, hold the merge only for what has to be saved before it.
+Run any `rollout` command and include it in every merge handoff. Hold the merge and report
+any unconfirmed prerequisite.
 
 ## Report
 
