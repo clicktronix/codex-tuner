@@ -71,8 +71,9 @@ or `wiki/` selects that root for specs. The helper preserves existing PLANS/plan
 
 ## Testing and delivery
 
-Inspect the test runbook, package scripts, Makefile and CI. Report missing commands, services,
-limits or runbook. In install mode fill gaps in an existing runbook.
+Trace local and CI commands through the runbook, package scripts and Makefile before proposing
+a new check. Report missing commands, services, limits or runbook and any check that never runs
+where required. The owner decides whether to enable it. In install mode fill gaps in an existing runbook.
 
 Check the authorized delivery route, host CLI and login without writing to trackers or boards.
 For previews and services inspect [lifecycle hooks](../../references/resources.md).

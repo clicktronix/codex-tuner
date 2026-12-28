@@ -15,14 +15,29 @@ latest decisions approved by the user or a maintainer and reopen one only on new
 other comments as proposals.
 For shared rules and branching follow [SDLC in Codex](../run/references/sdlc.md#shared-rule-in-codex).
 Confirm the target branch from Git. Inspect delivery, CI and review options. If offline,
-use the known local base and defer publication. Check primary docs for versioned dependencies.
+use the known local base and defer publication. Check primary docs for the dependency version
+the checkout resolves. If official sources disagree on a material point, test that version.
+
+Before proposing a fix, reproduce the defect and distinguish its cause from alternatives.
+If blocked, plan a diagnostic step and name the observation that would distinguish the causes.
+Leave the fix to implementation. Before removing a non-obvious workaround, check why it was
+added and whether that reason still holds.
 
 Identify the desired behaviour, owner, affected boundaries and proof for each criterion.
 Consider persistence, concurrency, identity and recovery for stateful changes.
 To prove an effect is absent, require the same check to detect it in a safe control case.
 For example, confirm the check sees a normal write before testing read-only mode.
 For visual work follow [visual acceptance](../../references/verification.md#visual-acceptance).
-Record a failing check or observable baseline. If a fact needs an experiment, make it the first implementation step.
+If a fact needs an experiment, make it the first implementation step.
+
+For a pure refactor, specify the same cases to compare before and after, including affected
+error paths and the order of observable effects. For a scripted edit, keep the command with the task.
+
+If deployed versions overlap, test both against the intermediate schema. Retire the old form
+in a later delivery once no deployed reader or writer needs it.
+
+Show that a revert suffices before relying on it. Only when it leaves effects behind, record
+in the spec what remains, what to save first and how to recover.
 
 Check available evidence before asking about material decisions. If installed, use the `grilling`
 skill for product choices and `domain-modeling` for vocabulary changes. Seek a read-only second opinion
@@ -36,7 +51,7 @@ before choosing a directory. The spec's implementation outline guides the native
 
 ```markdown
 # <task>
-Goal and scope: <observed failure, desired behaviour, boundaries and affected consumers>
+Goal and scope: <current and desired behaviour, boundaries and affected consumers>
 Issue: <reference or none>
 
 ## Acceptance criteria
@@ -96,8 +111,9 @@ Name the primary spec, each contribution, dependencies and combined proof. Link 
 
 ## Handoff
 
-Present open decisions together. An approved issue or a direct implementation request with
-settled scope can supply agreement. Use a task branch when permitted. Stage only intended files
+Present [decisions](../delivery/SKILL.md#decisions) together for approval.
+An approved issue or a direct implementation request with settled scope can supply agreement.
+Use a task branch when permitted. Stage only intended files
 and only when commits are authorized. Keep an uncommitted spec available for local work.
 
 Write issues, comments and board updates only with permission. With `tracker: none`, the spec

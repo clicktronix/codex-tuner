@@ -25,8 +25,18 @@ delivery in the native plan. Use Goal mode only when requested and available.
 
 ## 2. Implement and prove
 
-Run the spec's first failing check and confirm it fails for the expected reason. For docs or
-configuration, record an observable baseline. For performance work, identify the bottleneck first.
+Cite the closest applicable example (`path:line`) if one exists and note any relevant exception.
+Follow the [test setup](../../references/resources.md#test-setup). Run any planned diagnostic
+first. Confirm the expected failure with the spec's check before applying the fix.
+When the spec names a baseline instead (docs, configuration or a pure refactor), record it
+before the change and compare the same cases afterwards.
+For performance work, identify the bottleneck first.
+
+Derive expected values from the spec, a worked example or a known literal, and mock behaviour
+from real responses or documentation. When an existing test fails, name the contract it protects
+and explain any changed expectation. Remove your own edits when evidence refutes their premise.
+If two fixes fail the same check, look for a shared assumption. Before relying on it again,
+test it with an observation that would differ if it were false.
 
 Implement the change, run focused checks and [verify acceptance](../../references/verification.md),
 including failure cases. For each optimisation, record the measurements and decision.
@@ -36,6 +46,8 @@ Preserve independent fixes.
 When delegation is authorized, run independent pieces of work with disjoint ownership in parallel.
 Handle a lone piece yourself unless isolation helps, for example with large debugging logs.
 Delegated agents run `target_test`. You integrate their work, run full suites and start containers.
+On resume and after each return, check who is still working on what and inspect the integrated
+result. Start dependent work only once its prerequisite passes there.
 
 Follow [task resources](../../references/resources.md) for previews and containers. Heavy checks go
 through `<plugin-root>/scripts/heavy.sh` [as described there](../../references/resources.md#heavy-checks).

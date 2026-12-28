@@ -20,10 +20,15 @@ git --literal-pathspecs diff --no-ext-diff --no-textconv --find-renames --ignore
 
 - For a worktree audit, inspect both staged and unstaged diffs and read the untracked files from `git ls-files --others --exclude-standard -z`.
 - Include both endpoints of renames. Inspect submodule, binary and generated changes with the corresponding repository tools.
-- For a large change, group the inventory by affected boundary. Give each reviewer or sequential pass its paths, candidate and expected evidence.
+- For a large change, group the inventory by affected boundary. Assign paths to reviewers or sequential passes.
+- Give reviewers the candidate, contract, constraints and evidence, including counterexamples. Keep your expected verdict private.
 - Compare the paths you examined with the inventory and report what you skipped.
 
 1. Trace the complete diff to affected consumers and persistent data. Include repository-specific rules and changes to public behaviour.
 2. Inspect correctness, ownership boundaries, data handling, failure recovery and verification. For a large independent area, use an authorized read-only reviewer when the host supports delegation. Reconcile overlapping findings and cover unassigned paths yourself.
-3. For each finding identify the triggering condition, user-visible effect, location and evidence. Test the scenario where feasible. Check whether the suite would distinguish the faulty behaviour.
+   - What if the operation succeeded before the timeout?
+   - Who supplied the value? What authorizes deletion of this target?
+   - Would the test fail on broken behaviour and survive an internal refactor?
+   - Which decisions did the refactor remove or move to callers? Can a fallback hide invalid state? Show the affected caller and consequence.
+3. For each finding identify the triggering condition, user-visible effect, location and evidence. Test the scenario where feasible.
 4. Return confirmed findings, refuted hypotheses that materially affected the review, and specific coverage gaps. For a review request, report findings. After an authorized fix, verify the new candidate.

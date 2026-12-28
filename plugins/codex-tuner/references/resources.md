@@ -35,6 +35,11 @@ the final check retries cleanup. An interrupt of the caller does not cancel a `c
 heavy.sh slot until it ends: report its scope, and use the repository's cancellation mechanism only
 when cancellation is authorized.
 
+## Test setup
+
+Follow the documented setup in each checkout. Check required fixtures and environment variable
+names. Report missing prerequisites and skipped checks.
+
 ## Concurrent tasks
 
 Before reusing a branch or checkout, inspect `git worktree list --porcelain`, its status and the task's existing PR or MR. A worktree entry identifies a checkout. Use available session or task context to establish who is working in it. Preserve unfamiliar edits and running services. Give independent tasks distinct worktrees, paths and resource scopes. When ownership overlaps, continue on disjoint work and resolve the specific conflict with its owner.

@@ -92,12 +92,13 @@ Review the full diff against acceptance criteria and repository standards. Run
 production files or 500 production lines, spans several repositories or services, or touches a
 sensitive surface: authentication, secrets, migrations, destructive data operations, public APIs,
 persisted schemas, billing, or CI and deployment. A mechanical change off those surfaces needs only
-your own check instead. Deep-review does not replace the required verdict below. If a reviewer is
+your own check. Dependency upgrades are never mechanical. Check the release notes between versions
+and the affected callers. Deep-review does not replace the required verdict below. If a reviewer is
 unavailable, review locally and keep required approval pending. Validate findings against
 the source and consumers. Retain evidence for refuted findings.
 
 For uncommitted work, `delivery: local` or `--local-only`, stop here. Return the base, changed and
-new paths, acceptance evidence, findings and next reserved action. Only a clean commit can
+new paths, acceptance evidence, findings, [decisions](#decisions) and next reserved action. Only a clean commit can
 receive approval for a specific SHA. Keep the review private when publication is reserved.
 
 ## Review rounds
@@ -157,15 +158,27 @@ Before any merge, prove each open acceptance criterion or record the owner's wai
 
 - Close each `[eyes]` criterion with a person's look, the machine replacement the spec names or the
   owner's waiver. Note it in the verification record, not in the reviewed spec.
-- Confirm the spec's `rollout` prerequisite with its command.
+- If the spec records [recovery steps](../spec/SKILL.md#establish-the-outcome), repeat the whole
+  record to the user before merging.
 
 For coupled repositories, verify combined acceptance from the primary spec and check all routes
 before the first merge. Report landed and pending commits on partial delivery.
 Follow the selected [route](references/routes.md) to its authorized limit. After an observed
 merge follow [SDLC procedures](../run/references/sdlc.md#merge-and-cleanup).
 
+### Rollout
+
+When the spec names a `rollout` prerequisite, run its command immediately before each merge
+attempt, retry or handoff. If it fails to confirm the prerequisite, hold the merge and report
+the blocker. Include the check with any merge command you hand over.
+
 ## Report
 
 Name the request and title, head SHA and target, stage reached, review method and latest verdict
 with its SHA, unanswered comments, tests and CI, unproved criteria and who can unblock the next
 step. Label missing evidence as unknown. A queued merge stays pending until the host confirms it.
+
+### Decisions
+
+Explain consequential decisions you made, their effects and how to revisit them. For each open
+choice, recommend one option and name its risk.

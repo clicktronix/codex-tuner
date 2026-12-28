@@ -2,7 +2,8 @@
 
 Read the task and repository permissions first. A local handoff ends before push, board changes,
 comments and PR/MR creation. If an already agreed destination is temporarily unavailable, keep the
-verified candidate and its receipts locally.
+verified candidate and its receipts locally. Apply the [rollout check](../SKILL.md#rollout)
+on every route.
 
 ## Hosted delivery
 
