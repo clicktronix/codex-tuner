@@ -118,6 +118,8 @@ omit it afterwards.
 $codex-cc-triage:claude-review --required --base <base-sha> --spec "<spec-path>" --thread <thread> Review the complete candidate and its acceptance evidence. Evidence: <file>. Gaps: <list or none>.
 ```
 
+Follow the companion's instructions for `ROUND_COMPLETED` and `NO_FINDINGS`. Publish neither.
+
 Finish each round before editing, committing or pushing fixes. Record Claude rounds with the
 companion. Save each completed verdict in a private file (the receipt). Use a unique filename
 per round and keep it on retry. An incomplete round has no publishable verdict.
@@ -130,13 +132,22 @@ Read [delivery routes](references/routes.md) before the first remote write. Once
 recorded, push its candidate when authorized, then publish the verdict from its receipt. If the
 host is offline, keep the receipt, continue safe fixes and publish it after a push that contains its SHA.
 
-[Fix confirmed findings](#fix-confirmed-findings) and integrate the target if it advanced.
-Run checks affected by integration, [validate](#validate-the-candidate), [verify](../verify/SKILL.md)
-and review the new candidate. If all findings are refuted or waived without changes, get a
-fresh verdict on that SHA.
-When rounds run out, report pending approval once and continue safe work. Ask the user
-how many more rounds to allow (1 to 7), then have the companion renew the same thread with
-`--rounds <n>`.
+[Fix confirmed findings](#fix-confirmed-findings). Run affected checks, [validate](#validate-the-candidate),
+[verify](../verify/SKILL.md) and review the new candidate. If all findings are refuted or waived
+without changes, get a fresh verdict on that SHA.
+
+During review, merge an advancing target only to resolve conflicts. Otherwise integrate it
+after approval. For Claude review, keep these rounds on the same thread:
+
+- After merging the target into an approved commit, confirm the second parent is the intended
+  target tip. Use `--integration` while the merge is HEAD. Keep only conflict resolutions in
+  the merge. Review extra edits in a later commit and a normal round.
+- At the cap, commit any final fixes since the last verdict, run the full suite and use
+  `--closing` once for those fixes.
+
+If the companion refuses a special round, use a normal round when one remains. If none remains
+and approval is missing, continue safe work. Unless the user already decided, ask once how
+many more rounds to allow, up to the agreed cap. Renew the same thread with `--rounds <n>`.
 
 ### Fix confirmed findings
 
@@ -150,7 +161,7 @@ exists; otherwise run it. A generic green status or an earlier SHA is not that e
 check fails, fix the defect, refresh affected evidence and review the new candidate.
 
 If the target advanced after approval, integrate it before the merge or its preflight, refresh
-affected evidence and review the result in a normal round. For draft scope, publish the authorized
+affected evidence and get a [new verdict](#review-rounds) on the integrated SHA. For draft scope, publish the authorized
 records and stop in draft. For a hosted PR or MR, resolve open discussions and wait for the
 checks triggered by readiness.
 
