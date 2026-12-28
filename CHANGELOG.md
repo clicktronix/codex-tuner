@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/clicktronix/codex-tuner/compare/v0.12.0...v0.13.0) (2026-12-28)
+
+
+### Features
+
+* **spec:** plan defects, refactors and rollout from evidence ([#40](https://github.com/clicktronix/codex-tuner/issues/40)) ([5fa329e](https://github.com/clicktronix/codex-tuner/commit/5fa329ebb2731ccbfbbb2c152be15493b530eee2))
+
 ## [0.12.0](https://github.com/clicktronix/codex-tuner/compare/v0.11.0...v0.12.0) (2026-12-28)
 
 
