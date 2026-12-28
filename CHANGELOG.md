@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0](https://github.com/clicktronix/codex-tuner/compare/v0.11.0...v0.12.0) (2026-12-28)
+
+
+### Features
+
+* **delivery:** add a standalone skill for PR and MR delivery ([#37](https://github.com/clicktronix/codex-tuner/issues/37)) ([0b53a75](https://github.com/clicktronix/codex-tuner/commit/0b53a753ad2756e8b297daf4741e3a26b4b3647f))
+* **verify:** check candidate evidence and trace recurring defects ([#39](https://github.com/clicktronix/codex-tuner/issues/39)) ([08083da](https://github.com/clicktronix/codex-tuner/commit/08083da2e3fab10a7c14a96491184e36c667dd01))
+
+
+### Bug Fixes
+
+* **delivery:** recheck candidates while waiting for merge readiness ([#36](https://github.com/clicktronix/codex-tuner/issues/36)) ([5cabe9f](https://github.com/clicktronix/codex-tuner/commit/5cabe9f8ee24a2b6531b5cb1a16255347d266b76))
+
 ## [0.11.0](https://github.com/clicktronix/codex-tuner/compare/v0.10.0...v0.11.0) (2026-12-24)
 
 
