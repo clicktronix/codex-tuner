@@ -1,43 +1,51 @@
 # Acceptance evidence
 
-Read before declaring a task verified or sending its candidate to review. The spec owns acceptance
-criteria, the plan owns execution order, and the verification record connects the criteria
-to observations. Write the record to a private scratch file outside the candidate. For a clean commit
-its first line is `codex-tuner-verified: <full candidate SHA>`. For uncommitted work, identify the
-base and actual worktree diff (including new files) and keep the record local. After a change, verify
-which observations still apply and write the record for the new candidate. The record may be
-published when that write is authorized: name a secret or personal value, never print it.
-
 ## Account for every criterion
 
-1. Read the agreed criteria, the complete diff and affected consumers.
-2. Map each criterion to a check or interaction that directly decides it. Read the repository's
-   commands, fixtures and testing runbooks before choosing tools. A suite's success proves a
-   criterion only when its assertions exercise that behaviour.
-3. Inspect earlier results before running checks. Reuse them when the checked code, dependencies,
-   configuration and environment still cover the candidate; name the source and why it applies.
-   Re-run affected checks when inputs changed or evidence is missing or uncertain. Verification is
-   not a second automatic full-suite pass.
-4. Record each criterion, the command or interaction, the observed result, and the checked revision
-   or worktree. One observation may cover several criteria. Keep failures, missing proof and
-   user-accepted limitations visible beside the criterion they concern.
+1. Read the agreed criteria, complete diff, affected consumers and project runbook.
+   [Choose evidence](#choose-evidence) for each claim using existing commands and fixtures.
+2. Reuse earlier results when the code, dependencies, configuration and environment still
+   cover the candidate. Cite the source and explain why. Rerun affected checks for changed
+   inputs, missing proof or uncertainty. Verification alone requires no second full suite.
+3. For a running service, confirm the instance, build and data match the candidate.
+   If uncertain, start an isolated instance or report the gap. For tests, confirm the intended
+   cases ran and asserted the behaviour. An empty selection or skipped entry proves nothing.
+4. If a runbook step fails, check the build and prerequisites. Use the agreed criterion to
+   distinguish stale instructions, a broken test tool and a product regression. Keep the
+   criterion unchanged.
 
-Use the instrument that observes the claim: browser interaction for a UI workflow, a real request
-for an endpoint, persisted data for a save, competing clients for a concurrency guarantee. A test
-can provide that evidence when it exercises the required path. Label fixtures, mocked dependencies,
-static inspection and live observations accurately. A typecheck does not establish persistence,
-and simulated events do not establish native browser behaviour.
+## Choose evidence
 
-Write the result as a compact table or the repository's existing record format:
+Use only checks that address the agreed criteria. Tests count when they exercise the required path.
+Use [disposable environments](resources.md) for repeated writes, process termination and injected failures.
 
-| Criterion | Evidence and checked candidate | Result |
-| --- | --- | --- |
-| Saved edits survive reload | Browser save/reload and persisted value at `<revision>` | Observed value matches the edit |
-| Concurrent saves preserve edits | Unit tests only at `<revision>` | NOT PROVED: competing clients and persistence were not exercised |
+| Claim | Check |
+| --- | --- |
+| UI interaction | Exercise the changed flow in a browser. Check console errors and failed requests. Reach, operate and leave changed controls by keyboard with visible focus. |
+| Saved data | Reload and read back the stored value. If duplicates matter, submit again while the first save is pending and count the resulting records. |
+| Endpoint | Send a real request through the changed path. Check the status and response body. |
+| Concurrency | Use competing clients and check the resulting state. |
+| Retryable write | Test concurrent duplicates. Separately, drop the response after success and trigger the real client's retry. Verify one effect per operation. With idempotency keys, verify retries reuse the key and a separate operation with identical inputs gets its own key and effect. |
+| Crash recovery | Terminate the worker at the failure point. Check persisted state from a fresh process. A caught exception exercises a different path. |
+| Performance | Alternate base and candidate with equivalent inputs, cache state and measurement budget. Validate completed work and outputs. Report errors, run count, median and spread. If noise could explain the gain, the improvement remains unproved. |
+| Intermittent failure | Run the same number of attempts before and after. Report failures and total attempts for each. |
+| Changed CI gate | Run the CI command on isolated fixtures. Clean input must pass. A violation and a checker error must each block. Test both sides of any threshold. For a build guard, inspect the artefact too. |
 
-The reviewer reads this record with the spec and candidate and checks both coverage and whether
-the evidence supports each claim. Resolve any gap that prevents the agreed outcome before claiming
-completion; carry an explicitly accepted limitation with its user decision.
+## Record the result
+
+Write a private file outside the candidate. For a clean commit, start with
+`codex-tuner-verified: <full candidate SHA>`. For uncommitted work identify the base, actual
+diff and new files. Keep that record local. Refresh the record for each new candidate.
+
+Use a compact table or the project's format. For each criterion give the command or interaction,
+observed result and checked revision or worktree. Distinguish live observations, tests, fixtures,
+mocks, static inspection and pending human decisions. Simulated events cannot establish native
+browser behaviour. Name prerequisites supplied by hand and those still missing on the target.
+Omit secret and personal values. Publish only when authorized.
+
+Mark each criterion without decisive evidence `NOT PROVED: <what is missing>`.
+Keep failures and owner decisions beside the affected criterion. Reviewers check coverage
+and evidence against the criteria and candidate. Resolve blocking gaps before claiming completion.
 
 ## Visual acceptance
 
