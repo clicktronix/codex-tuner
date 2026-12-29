@@ -41,8 +41,19 @@ Before reusing a branch or checkout, inspect `git worktree list --porcelain`, it
 
 ## Heavy checks
 
-A full build, the full test suite, an e2e suite, and a whole-project type check or lint that takes a
-minute or more run through the machine's slots, which cc-tuner shares:
+Read `.claude/cc-tuner/heavy-commands` in the checkout running the check. Each line is a command
+prefix in word order. Ignore blank lines and text from `#` onward. Only flags and their numeric
+values may follow a prefix. For example, `pytest -n 4 -q` matches `pytest`, while `pytest tests/x.py`
+and `pytest -k name` do not.
+
+The matcher takes one runner's arguments, not shell syntax. Inspect each step, including nested
+shells and substitutions. Strip leading assignments, wrappers such as `env`, `timeout` and `command`,
+pipes and redirects for matching only. For `timeout 60 env CI=1 bash -c 'make check'`, run
+`python3 <plugin-root>/scripts/setup/heavy_commands.py -- make check`. Keep trailing arguments
+such as `TEST_PATH=x`. Skip runners already wrapped in `heavy.sh`.
+
+Queue every match. Even when unlisted, queue full builds, full test or e2e suites and whole-project
+checks taking a minute or more. Keep the working directory and environment. Wrap each runner once:
 
 ```bash
 bash <plugin-root>/scripts/heavy.sh --weight <w> --label "<repo>: <what>" --log <file> -- <runner>

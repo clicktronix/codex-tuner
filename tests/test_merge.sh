@@ -118,7 +118,7 @@ case "$1 $2" in
     fields=""; previous=""
     for argument in "$@"; do [ "$previous" != --json ] || fields="$argument"; previous="$argument"; done
     # Like gh, answer only the fields that were asked for.
-    printf '{"state":"OPEN","isDraft":%s,"isCrossRepository":false,"baseRefName":"%s","baseRefOid":"%s","headRefName":"task","headRefOid":"%s","reviewDecision":"%s","mergeStateStatus":"%s"}\n' "${TEST_DRAFT:-false}" "$target" "$base" "$head" "${TEST_REVIEW_DECISION-APPROVED}" "$state" |
+    printf '{"state":"OPEN","isDraft":%s,"isCrossRepository":false,"baseRefName":"%s","baseRefOid":"%s","headRefName":"%s","headRefOid":"%s","reviewDecision":"%s","mergeStateStatus":"%s"}\n' "${TEST_DRAFT:-false}" "$target" "$base" "${TEST_BRANCH:-task}" "$head" "${TEST_REVIEW_DECISION-APPROVED}" "$state" |
       jq -c --arg fields "$fields" 'with_entries(select(.key as $key | $fields | split(",") | index($key)))'
     ;;
   'api repos/team/repo/issues/1/comments')
@@ -143,9 +143,9 @@ case "$1 $2" in
            submitted_at:"2026-09-01T00:00:00Z",body:("codex-tuner-verdict: REQUEST_CHANGES " + $sha)}]]'
       exit 0
     fi
-    jq -nc --arg sha "$TEST_SHA" --arg verdict "${TEST_VERDICT:-APPROVE}" --argjson extra "${TEST_OTHER_REVIEWS:-[]}" '
+    jq -nc --arg sha "$TEST_SHA" --arg verdict "${TEST_VERDICT:-APPROVE}" --arg scope "${TEST_SCOPE:-review}" --argjson extra "${TEST_OTHER_REVIEWS:-[]}" '
       [[{id:12,user:{login:"tester"},commit_id:$sha,state:"COMMENTED",submitted_at:"2026-08-31T00:00:00Z",
-         body:("codex-tuner-verdict: " + $verdict + " " + $sha + "\nreview")}] + $extra]'
+         body:("codex-tuner-verdict: " + $verdict + " " + $sha + "\n" + $scope)}] + $extra]'
     ;;
   'api user') printf 'tester\n' ;;
   'pr checks')
@@ -188,6 +188,28 @@ run_merge() {
     "$MERGE" "$@" $mode "${TEST_PR:-1}" squash "$cand" task-review \
     "${TEST_ARG_BASE:-$BASE}" "${TEST_SPEC:-docs/spec.md}")
 }
+
+without_spec() {
+  rm -f "$T/pr-view-count" "$T/read-count"
+  local branch="${TEST_BRANCH:-plain}"
+  (cd "$REPO" && PATH="$BIN:$PATH" TEST_SHA="$SHA" TEST_BASE="$BASE" TEST_BRANCH="$branch" \
+    TEST_PR_VIEW_COUNT="$T/pr-view-count" TEST_REVIEW_FAIL=1 TEST_SCOPE="${TEST_SCOPE:-codex-tuner-scope: $branch main $BASE}" \
+    "$MERGE" --no-spec "$branch" main "$@" 1 squash "$SHA" "$BASE")
+}
+if TEST_BRANCH=task TEST_VERIFIED="$SHA" without_spec --check-only 2>"$T/error"; then exit 1; fi
+grep -q "declares branch task" "$T/error"
+TEST_VERIFIED="$SHA" without_spec --check-only | grep -q 'would merge'
+[ "$(TEST_VERIFIED="$SHA" without_spec --ci any)" = merged ]
+for change in "TEST_VERIFIED=$BASE" TEST_VERIFIED= TEST_CHECK_BUCKET=fail TEST_VERDICT=REQUEST_CHANGES \
+    TEST_RETARGET_AFTER_CHECK=1 TEST_MOVE_AFTER_CHECK=1 TEST_MOVE_BASE_AFTER_CHECK=1 TEST_PR_BASE_REF=other \
+    TEST_DRAFT=true TEST_NO_CHECKS=1 TEST_SCOPE=missing "TEST_SCOPE=codex-tuner-scope: plain prod $BASE" \
+    "TEST_SCOPE=codex-tuner-scope: other main $BASE" "TEST_SCOPE=codex-tuner-scope: plain main $SHA"; do
+  if (export TEST_VERIFIED="$SHA"; export "$change"; without_spec) 2>"$T/error"; then
+    echo "FAIL --no-spec accepted $change"; exit 1
+  fi
+done
+if TEST_VERIFIED="$SHA" without_spec --ci "none:   " 2>"$T/error"; then exit 1; fi
+TEST_NO_CHECKS=1 TEST_VERIFIED="$SHA" TEST_LOCAL_CI=1 without_spec --ci none:manual --check-only | grep -q 'would merge'
 
 output="$(run_merge)"
 printf '%s' "$output" | grep -q 'required review, public verdict, CI (--ci required), base, and head are current'
@@ -415,7 +437,7 @@ if TEST_PR_BASE_REF=develop run_merge 2>"$T/error"; then
   echo "FAIL PR base branch outside the spec passed" >&2
   exit 1
 fi
-grep -q 'not spec target main' "$T/error"
+grep -q 'not expected target main' "$T/error"
 
 if TEST_ARG_BASE="$SHA" TEST_REVIEW_BASE="$SHA" run_merge 2>"$T/error"; then
   echo "FAIL candidate accepted as its own review base" >&2

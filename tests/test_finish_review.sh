@@ -24,7 +24,7 @@ case "$*" in
   "--paginate --slurp $endpoint/reviews") jq -s '[.]' "$REMOTE_STATE/reviews" ;;
   "--paginate --slurp repos/example/fixture/pulls/3/reviews") echo '[[]]' ;;
   "$endpoint"|repos/example/fixture/pulls/3)
-    source=task; [ "$1" = "$endpoint" ] || source=another-task
+    source="${PULL_SOURCE:-task}"; [ "$1" = "$endpoint" ] || source=another-task
     jq -n --arg sha "$(cat "$REMOTE_STATE/head")" --arg source "$source" \
       --arg state "${PULL_STATE:-open}" --arg target "${PULL_TARGET:-main}" \
       --arg origin "${PULL_ORIGIN:-example/fixture}" --arg dest "${PULL_DEST:-example/fixture}" \
@@ -114,4 +114,21 @@ git add -- "$spec"; git commit -qm 'local scope'
 printf 'codex-tuner-verdict: REQUEST_CHANGES %s\n' "$(git rev-parse HEAD)" > "$work/no-publish"
 if publish "$work/no-publish" --pr 2 2>"$work/error"; then exit 1; fi
 grep -q "reserves GitHub publication" "$work/error"
+plain_review() { python3 "$PLUGIN/scripts/finish-review.py" "$work/plain" --pr 2 "$@"; }
+printf 'codex-tuner-verdict: APPROVE %s\n' "$b" > "$work/plain"
+if plain_review 2>"$work/error"; then exit 1; fi
+if plain_review --spec "$spec" --no-spec task main 2>"$work/error"; then exit 1; fi
+if plain_review --no-spec task main 2>"$work/error"; then exit 1; fi
+printf 'codex-tuner-scope: task main %s\n' "$a" >> "$work/plain"
+if plain_review --no-spec task main 2>"$work/error"; then exit 1; fi
+grep -q 'declares branch task' "$work/error"
+export PULL_SOURCE=plain
+printf 'codex-tuner-verdict: APPROVE %s\ncodex-tuner-scope: plain main %s\n' "$b" "$a" > "$work/plain"
+if plain_review --no-spec plain other 2>"$work/error"; then exit 1; fi
+if plain_review --no-spec wrong main 2>"$work/error"; then exit 1; fi
+: > "$REMOTE_STATE/reviews"
+plain_review --no-spec plain main
+plain_review --no-spec plain main
+jq -es --arg sha "$b" --arg base "$a" 'length == 1 and .[0].commit_id == $sha and
+    (.[0].body | split("\n")[1]) == ("codex-tuner-scope: plain main " + $base)' "$REMOTE_STATE/reviews"
 echo 'PASS exact-SHA rounds, delayed publication, lost response and local-only handoff'

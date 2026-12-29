@@ -121,6 +121,29 @@ else: print('a\\trefs/tags/v0.9.0\\nb\\trefs/tags/v0.10.0\\nc\\trefs/tags/v9.0.0
         after = {str(p.relative_to(self.repo)): p.read_bytes() for p in self.repo.rglob('*') if p.is_file()}
         self.assertEqual(before, after)
 
+    def test_heavy_list(self):
+        path = self.repo / '.claude/cc-tuner/heavy-commands'
+        self.assertIn('setup install heavy-commands', self.doctor().stdout)
+        self.assertFalse(path.exists())
+        path.parent.mkdir()
+        path.write_text('   # comment\n\n')
+        self.assertIn('heavy-command list has no entries', self.doctor().stdout)
+        entries = 'make check  # suite\n\n  # tests\nuv run pytest\n'
+        path.write_text(entries)
+        self.assertIn('heavy-command list: 2 entries', self.doctor().stdout)
+        for cmd, expected in [
+            ('make check', 'heavy'), ('uv run pytest -n 4 -q', 'heavy'),
+            ('make check -j4', 'heavy'), ('make -j4 check', 'unlisted'),
+            ('make check TEST_PATH=x', 'unlisted'), ('uv run pytest -k name', 'unlisted'),
+            ('uv run pytest tests/a.py', 'unlisted'), ('make check 2', 'unlisted'),
+        ]:
+            result = self.command('setup/heavy_commands.py', '--', *cmd.split(), cwd=self.rules)
+            self.assertEqual(result.stdout.strip(), expected, (cmd, result.stderr))
+        self.assertEqual(path.read_text(), entries)
+        path.unlink()
+        path.symlink_to(self.repo / 'missing')
+        self.assertIn('inspect linked', self.doctor().stdout)
+
     def test_only_the_active_gh_account_decides_authentication(self):
         subprocess.run(['git', '-C', str(self.repo), 'remote', 'add', 'origin', 'https://github.com/example/fixture.git'], check=True)
         self.stub('gh', "import sys\nraise SystemExit(0 if 'auth' in sys.argv and '--active' in sys.argv else 1)\n")

@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from delivery_spec import read_spec
+from delivery_spec import read_spec, require_no_spec
 
 
 def git(*args, cwd=None):
@@ -63,29 +63,44 @@ def merge(args):
     head = git('rev-parse', 'HEAD')
     require(args.sha == head and not dirty(), 'expected clean candidate HEAD')
     require(re.fullmatch(r'[0-9a-f]+', args.base) and len(args.base) == len(head), 'expected full base SHA')
-    spec = read_spec(head, args.spec)
-    require(spec.get('host') == 'local' and spec.get('merge') == 'ff' and spec.get('ci', '').startswith('none:'),
-            'local delivery needs host: local, merge: ff and ci: none:<reason>')
-    require(spec['delivery'] == 'merge' or args.check_only, 'local merge is reserved')
-    require(spec.get('review') in ('claude', 'local'), 'local merge needs review: claude or local')
-    git('check-ref-format', '--branch', spec['target'])
-    require(git('symbolic-ref', '--short', 'HEAD') == spec['branch'], 'candidate must be on the task branch')
-    target = 'refs/heads/' + spec['target']
+    if args.no_spec:
+        branch, target_branch = args.no_spec
+        require(args.thread == 'local', 'without a spec use local review')
+        require_no_spec(head, branch, target_branch)
+        companion = False
+    else:
+        spec = read_spec(head, args.spec)
+        require(spec.get('host') == 'local' and spec.get('merge') == 'ff' and spec.get('ci', '').startswith('none:'),
+                'local delivery needs host: local, merge: ff and ci: none:<reason>')
+        require(spec['delivery'] == 'merge' or args.check_only, 'local merge is reserved')
+        require(spec.get('review') in ('claude', 'local'), 'local merge needs review: claude or local')
+        branch, target_branch = spec['branch'], spec['target']
+        companion = spec['review'] == 'claude'
+    git('check-ref-format', '--branch', target_branch)
+    require(git('symbolic-ref', '--short', 'HEAD') == branch, 'candidate must be on the task branch')
+    target = 'refs/heads/' + target_branch
     old = git('rev-parse', '--verify', target)
     require(args.base != args.sha, 'review needs a proper comparison base')
     require(ancestor(args.base, args.sha), 'the reviewed base is not an ancestor of the candidate')
     require(ancestor(old, args.sha), f'the target advanced to {old} and the candidate does not include it: '
             'integrate it, re-verify, obtain approval for the new candidate, then merge')
-    if spec['review'] == 'claude':
+    if args.no_spec:
+        require(ancestor(args.base, old), 'comparison base is outside the target history')
+    if companion:
         subprocess.run(['bash', Path(__file__).with_name('check-review.sh'), args.thread,
                         args.sha, args.base, args.spec], check=True)
     try:
         notes = git('notes', '--ref=codex-tuner', 'show', args.sha).splitlines()
     except subprocess.CalledProcessError:
         raise ValueError('no codex-tuner notes on the candidate') from None
-    verdicts = [line for line in notes if line in (
-        f'codex-tuner-verdict: APPROVE {args.sha}', f'codex-tuner-verdict: REQUEST_CHANGES {args.sha}')]
-    require(verdicts and verdicts[-1] == f'codex-tuner-verdict: APPROVE {args.sha}', 'missing current APPROVE')
+    approval = f'codex-tuner-verdict: APPROVE {args.sha}'
+    verdicts = [i for i, line in enumerate(notes) if line in (
+        approval, f'codex-tuner-verdict: REQUEST_CHANGES {args.sha}')]
+    require(verdicts and notes[verdicts[-1]] == approval, 'missing current APPROVE')
+    next_line = notes[verdicts[-1]+1:verdicts[-1]+2]
+    scope = next_line[0] if next_line and next_line[0].startswith('codex-tuner-scope:') else ''
+    expected = f'codex-tuner-scope: {branch} {target_branch} {args.base}' if args.no_spec else ''
+    require(scope == expected, 'approval scope changed; review this comparison again')
     require(has_record(notes, 'codex-tuner-verified: ' + args.sha), 'missing exact-candidate verification')
     prefix = f'codex-tuner-local-ci: {args.sha} '
     require(any(line.startswith(prefix) and line[len(prefix):].strip() for line in notes), 'missing local CI evidence')
@@ -119,8 +134,11 @@ def dirty(cwd=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check-only', action='store_true')
-    for name in ('sha', 'thread', 'base', 'spec'):
+    for name in ('sha', 'thread', 'base'):
         parser.add_argument(name)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('spec', nargs='?')
+    source.add_argument('--no-spec', nargs=2, metavar=('BRANCH', 'TARGET'))
     try:
         merge(parser.parse_args())
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:

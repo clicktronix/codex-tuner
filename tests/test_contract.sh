@@ -43,7 +43,7 @@ require "$DELIVERY" 'Report and stop before unrelated work, CI reruns, readiness
 require "$DELIVERY" 'Leave the merge to the user.'
 require "$DELIVERY" 'Require explicit permission for this request.'
 require "$DELIVERY" 'Push tested fixes to the existing branch when authorized.'
-require "$DELIVERY" 'Hand off the merge to the user and stop.'
+require "$ROUTES" '--no-spec "$BRANCH" "$TARGET"'
 require "$ROOT/README.md" 'Without a tracked spec, delivery can push authorized fixes'
 require "$ROUTES" 'Stop if the lookup fails or is ambiguous.'
 require "$ROUTES" 'original `target_branch`,'

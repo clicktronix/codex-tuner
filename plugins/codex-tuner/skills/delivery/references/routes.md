@@ -13,12 +13,13 @@ explicit remote. Resolve ambiguity before publishing and authenticate the CLI to
 Confirm the destination against the task. Use it explicitly for every push, fetch and forge call.
 For a fork, hand off publication. The checked routes assume a single project.
 
-Without a tracked spec, use the existing request's source branch for an authorized push and
-follow [the handoff](../SKILL.md#without-a-tracked-spec). The remaining steps require a spec.
+With a spec, take `BRANCH`, `TARGET`, `STRATEGY` and `CI_MODE` from its delivery fields.
+[Without one](../SKILL.md#without-a-tracked-spec), keep the existing request and its original
+branches. Use the same evidence, CI and approval checks below. Never create a new request in this mode.
 
-Below, `BRANCH`, `TARGET`, `STRATEGY` and `CI_MODE` are the spec's `branch`, `target`, `merge` and
-`ci`; `SPEC` is its path. `SHA`, `BASE` and `THREAD` identify the review. `VERIFY_FILE` is the
-verification record and `ROUND_FILE` the round's receipt.
+`SPEC` is the tracked repository-relative path, when present. `THREAD` is the required review
+thread or `local` for local review. `SHA` and `BASE` are the reviewed head and comparison base. Keep the verification record in
+`VERIFY_FILE` and the verdict in a unique `ROUND_FILE`.
 
 Look up the request by project, source branch and target before creation. Match the head SHA
 before publishing evidence. If creation times out, repeat the lookup. Stop if the lookup fails or is ambiguous. Reuse the matching request and reconcile an observed merge. Stop on
@@ -36,7 +37,9 @@ Publish the verifier's exact file as a PR comment with
 publisher, which reuses a published round on retry.
 
 ```bash
+# Choose one form.
 python3 "<plugin-root>/scripts/finish-review.py" "$ROUND_FILE" --pr "$PR" --spec "$SPEC"
+python3 "<plugin-root>/scripts/finish-review.py" "$ROUND_FILE" --pr "$PR" --no-spec "$BRANCH" "$TARGET"
 ```
 
 Omit `--pr` to retain a local receipt. Under `ci: none:<reason>`, publish the substitute's command
@@ -45,10 +48,12 @@ List the acceptance evidence and outstanding gaps. Run `gh pr ready` only when r
 authorized. Draft-only runs leave the draft intact and identify any checks that await readiness.
 
 For merge handoff run the command below with `--check-only`. For an authorized merge use the same
-command without that flag. With `review: local`, `THREAD` is `local`.
+command without that flag.
 
 ```bash
+# Use the same form as the verdict.
 bash "<plugin-root>/scripts/merge.sh" --check-only --ci "$CI_MODE" "$PR" "$STRATEGY" "$SHA" "$THREAD" "$BASE" "$SPEC"
+bash "<plugin-root>/scripts/merge.sh" --check-only --ci "$CI_MODE" --no-spec "$BRANCH" "$TARGET" "$PR" "$STRATEGY" "$SHA" "$BASE"
 ```
 
 The gate checks the candidate, approval, verdict and CI. A standing request for changes from
@@ -72,11 +77,13 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
    candidate before recording approval. Publish the verification file and each verdict as MR notes from files.
    Use `jq -Rs '{body:.}' < "$FILE" | glab api "$MR_API/notes" --hostname "$FORGE" --method POST --input -`.
    Give each verdict note the first line `codex-tuner-verdict: <verdict> <SHA>` and a separate
-   `<!-- codex-tuner-round: <claim or unique local round ID> -->` line. On retry read all notes first
+   `<!-- codex-tuner-round: <claim or unique local round ID> -->` line. Without a spec, keep
+   the receipt's scope on line two, before the round ID. On retry read all notes first
    and reuse the same author's matching round. Preserve the judged SHA when the MR advances.
 3. Mark a draft ready only when authorized. Read all pages of MR notes and select the authenticated
    author's latest verdict for this SHA, ordered by creation time and ID. Require APPROVE and the
-   corresponding verification evidence. Read the MR's current
+   corresponding verification evidence. Without a spec, check that verdict's source, target
+   and comparison base against the pinned values. Read the MR's current
    [approval state](https://docs.gitlab.com/api/merge_request_approvals/) and respect required people,
    unresolved threads and merge checks. A pending required approval remains a human handoff.
 4. Read `head_pipeline`. For both `required` and `any` on GitLab, require a successful
@@ -84,8 +91,8 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
    merged-results pipeline, fetch its merge ref and prove the pipeline commit's second parent is the
    candidate. Under `none:<reason>`, require an absent pipeline and the author's exact-SHA
    `codex-tuner-local-ci` note. A failed, pending or skipped pipeline blocks the merge.
-5. Fetch the spec target using the selected remote. Require its current tip to be an ancestor of
-   the candidate. Check the project's squash policy permits the spec's strategy. Re-read the head,
+5. Fetch the pinned target using the selected remote. Require its current tip to be an ancestor of
+   the candidate. Check the project's squash policy permits the chosen strategy. Re-read the head,
    branches, project IDs, target tip, CI, approvals and notes before handoff and again immediately before
    merge. Require the original `target_branch`, `source_branch`, head SHA and open, non-draft state.
    Stop if the target changed, even at the same SHA. Pass the exact head and explicit squash
@@ -100,16 +107,18 @@ Pass `--hostname "$FORGE"` to `glab api` and `--repo "https://$FORGE/$PROJECT"` 
 
 ## Local Git target
 
-For a local handoff, preserve the user's checkout and return the evidence. A local **merge** requires `host: local`,
-`delivery: merge`, `merge: ff`, `review: claude` or `review: local`, and `ci: none:<reason>`.
+For a local handoff, preserve the user's checkout and return the evidence. A local merge is
+fast-forward only. With a spec require `host: local`, `delivery: merge`, `merge: ff`,
+`review: claude` or `review: local`, and `ci: none:<reason>`. Without one require the
+default branch or agreed target and the owner's approval of the local CI substitute. Use your own verdict.
 Use a clean committed candidate and its declared target. Verify as usual and run the named local
 CI substitute. Save each record on the judged commit with
 `git notes --ref=codex-tuner append -F "$FILE" "$SHA"`. The records are the verifier's exact-SHA
-file, the latest verdict line, and `codex-tuner-local-ci: <SHA> <command and result>`.
+file, the verdict including any scope line, and `codex-tuner-local-ci: <SHA> <command and result>`.
 For Claude approval, use only the first line from
 `python3 "<plugin-root>/scripts/finish-review.py" "$ROUND_FILE"`, which converts the receipt
 to `codex-tuner-verdict: APPROVE <SHA>`. On retry, append a verdict only if it
-differs from the last recorded one.
+differs from the last recorded verdict or scope.
 
 Use the local gate below for a preflight. Omit `--check-only` only when merge is authorized.
 The gate checks the local target and notes, runs the companion check when declared, and
@@ -117,7 +126,9 @@ fast-forwards a clean target worktree or atomically advances an unchecked-out re
 stays with its owner.
 
 ```bash
+# Choose one form.
 python3 "<plugin-root>/scripts/local-merge.py" --check-only "$SHA" "$THREAD" "$BASE" "$SPEC"
+python3 "<plugin-root>/scripts/local-merge.py" --check-only --no-spec "$BRANCH" "$TARGET" "$SHA" local "$BASE"
 ```
 
 Confirm the target ref equals the reviewed SHA after the merge. This route performs no remote write.

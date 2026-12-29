@@ -5,7 +5,7 @@ description: Diagnose Codex plugins, repository rules, instruction parity and de
 
 # Setup
 
-Use `[doctor|install] [plugin|companions|agent-rules|parity|sdlc|docs|testing]`.
+Use `[doctor|install] [plugin|companions|agent-rules|parity|sdlc|docs|testing|heavy-commands]`.
 For unknown arguments, list these options and stop.
 
 The second argument selects a section below; without it, take them all. Default to read-only
@@ -68,6 +68,19 @@ creating the file if needed.
 
 Read a folder's README or index, open a URL, or skip docs for `none`. A path under `docs/`
 or `wiki/` selects that root for specs. The helper preserves existing PLANS/plans spelling.
+
+## Heavy commands
+
+Use the shared `.claude/cc-tuner/heavy-commands` file at the Git root. Check the runbook,
+Makefile, justfile, package scripts and Python runners against the
+[heavy check rules](../../references/resources.md#heavy-checks). Include aliases for full suites,
+builds and slow project-wide checks. Skip fast checks and individual files.
+
+In `doctor`, report the entry count or missing list and any gaps. In `install`, show the proposed
+diff first. After approval, create the file or append missing prefixes, one per line. Preserve
+existing entries and comments. The list belongs in version control so other worktrees get it.
+Include it in the next authorized commit. Never follow a symlink or overwrite a concurrent edit.
+Rerun doctor and check a full command and a focused variant with the matcher.
 
 ## Testing and delivery
 

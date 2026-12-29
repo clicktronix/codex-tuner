@@ -6,6 +6,51 @@ import subprocess
 import sys
 
 
+def outside_examples(text):
+    fence = ''
+    for line in text.splitlines():
+        if fence:
+            end = line.strip()
+            if len(end) >= len(fence) and not end.strip(fence[0]):
+                fence = ''
+            continue
+        opening = re.match(r'^ {0,3}(`{3,}|~{3,})', line)
+        if opening and (opening[1][0] == '~' or '`' not in line[opening.end():]):
+            fence = opening[1]
+        else:
+            yield line
+
+
+def require_no_spec(sha, branch, target):
+    if branch == target:
+        raise ValueError('expected distinct source and target branches')
+    for name in (branch, target):
+        subprocess.run(['git', 'check-ref-format', 'refs/heads/' + name], check=True)
+    root = subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).rstrip('\n')
+    # Search Markdown in the reviewed tree, even for paths marked -diff.
+    git = ['git', '-C', root]
+    paths = [':(icase)*.' + ext for ext in ('md', 'markdown', 'mdx')]
+    found = subprocess.run([*git, 'grep', '--no-color', '-a', '-l', '-z', '-E', '^branch:', sha, '--', *paths],
+                           stdout=subprocess.PIPE)
+    if found.returncode == 1:
+        return
+    found.check_returncode()
+    for entry in found.stdout.split(b'\0'):
+        if not entry:
+            continue
+        text = subprocess.check_output([*git, 'cat-file', 'blob', entry]).decode(errors='replace')
+        text = '\n'.join(outside_examples(text))
+        sections = re.split(r'(?m)^## ', text)
+        delivery = [part for part in sections[1:] if part.split('\n', 1)[0].rstrip() == 'Delivery']
+        for body in delivery or [text]:
+            if not delivery and not re.search(r'(?m)^target:', body):
+                continue
+            for value in re.findall(r'(?m)^branch:(.*)$', body):
+                if value.strip().partition(' — ')[0] == branch:
+                    path = entry.partition(b':')[2].decode(errors='replace')
+                    raise ValueError(f'{path} declares branch {branch}; resolve its delivery contract first')
+
+
 def read_spec(sha, name):
     path = PurePosixPath(name)
     if not name or path.is_absolute() or '..' in path.parts or any(ord(c) < 32 or ord(c) == 127 for c in name):
@@ -69,6 +114,9 @@ def read_spec(sha, name):
 
 if __name__ == '__main__':
     try:
-        print(json.dumps(read_spec(*sys.argv[1:])))
+        if sys.argv[1:2] == ['--no-spec']:
+            require_no_spec(*sys.argv[2:])
+        else:
+            print(json.dumps(read_spec(*sys.argv[1:])))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f'codex-tuner contract: {error}')

@@ -29,9 +29,11 @@ Use [delivery](plugins/codex-tuner/skills/delivery/SKILL.md) even when another s
 | `$codex-tuner:delivery <url> get ready` | Complete authorized reviews and checks, then hand off before merge. |
 | `$codex-tuner:delivery <url> merge` | Merge this verified candidate if policy and spec permit it. Confirm the result. |
 
-Without a tracked spec, delivery can push authorized fixes to the existing branch, review the
-diff and check CI. It reports remaining blockers and leaves the merge to you. A checked merge
-requires a validated spec. `--auto` grants no extra permissions.
+Without a tracked spec, delivery can push authorized fixes to an existing PR or MR, verify
+the inferred criteria and record its own verdict. A merge still requires an explicit request,
+the reviewed head, the original branches, verification evidence and passing checks.
+For an explicitly local target, the same workflow permits only a fast-forward after verifying
+the commit, verdict and local CI records. A missing required spec blocks either route. `--auto` grants no extra permissions.
 
 ## Repository setup
 
@@ -41,6 +43,8 @@ requires a validated spec. `--auto` grants no extra permissions.
   Start a fresh session to load the instructions.
 - `setup install sdlc` creates missing `.claude/rules/sdlc.md` and `sdlc.local.md` files shared with
   cc-tuner. Formatting alone is accepted. A rule that differs is replaced only with your agreement.
+- `setup install heavy-commands` proposes missing entries in `.claude/cc-tuner/heavy-commands`.
+  Codex skills use this list to [queue heavy checks](plugins/codex-tuner/references/resources.md#heavy-checks).
 - `setup install docs` adds a missing `docs: <folder|url|none>` to `sdlc.local.md`.
   For example, `docs: wiki/guide` selects `wiki/PLANS` for specs and preserves existing directory case.
 
