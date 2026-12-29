@@ -1,6 +1,6 @@
 ---
 name: delivery
-description: Report PR or MR status, address review comments, prepare a change for merge or merge it when explicitly asked. Continue a verified candidate from run.
+description: Check a PR, MR or local branch, address feedback, prepare for merge or merge when explicitly asked. Continue a verified candidate from run.
 ---
 
 # Deliver a change
@@ -8,7 +8,9 @@ description: Report PR or MR status, address review comments, prepare a change f
 `<plugin-root>` is two directories above this skill. Follow the repository's agent rules or the
 [bundled instructions](../../assets/agent-rules/instruction.md) and [SDLC procedures](../run/references/sdlc.md).
 From `run`, keep its [scope](#delivery-scope) and continue at [Review the candidate](#review-the-candidate).
-For an existing PR or MR, start here.
+For an existing PR or MR, start here. For an explicitly local Git target, check the current
+branch, target and [scope](#delivery-scope), then follow the applicable spec route below.
+A missing remote or failed authentication never implies local delivery.
 
 ## Start from a PR or MR
 
@@ -41,15 +43,28 @@ After a push, confirm the new head matches the tested commit.
 
 ### Without a tracked spec
 
-If the task requires or references a spec, resolve any missing, invalid or ambiguous spec
-before publishing. Otherwise use the existing PR or MR as the only destination.
+Use this route only for an existing PR, MR or local Git branch with no applicable spec. If the task, plan or
+repository requires or names one, resolve it first. Never switch routes because validation failed
+or a required reviewer is unavailable.
 
-State the criteria inferred from the issue, description and diff. Address comments within scope.
-Push tested fixes to the existing branch when authorized. For comments only, report and stop here.
+Push tested fixes to the existing branch when authorized. For comments only, stop after replying.
+For readiness or merge:
 
-For readiness or merge, [verify](../verify/SKILL.md) the criteria, review the full diff and check
-discussions, approvals, conflicts and CI on the current head. Report gaps. Leave spec-dependent
-review and merge checks pending. Hand off the merge to the user and stop.
+1. Pin the project, source, target, comparison base and head. For local Git use the agreed target
+   or the repository's default branch. Record and show the acceptance criteria inferred from the
+   request, issue and diff. Resolve any ambiguity that changes the outcome. Use the linked issue
+   as the tracker only when authorized. Without one, keep the records on the request or local commit.
+2. Use repository policy for the strategy, full test and [CI mode](../spec/SKILL.md#ci-modes).
+   Ask if the strategy is unclear. Hand off rebase-only merges. Use `none:<reason>` only with
+   the owner's agreement and a named local check.
+3. [Verify](../verify/SKILL.md) those criteria and [review the candidate](#review-the-candidate).
+   Record your own verdict on the exact commit. A Claude opinion is advisory here.
+   Before publishing or merging, run `python3 "<plugin-root>/scripts/delivery_spec.py" --no-spec
+   "$SHA" "$BRANCH" "$TARGET"`. This scans tracked Markdown outside code fences.
+   Resolve any matching contract first. Always check explicitly named specs regardless of format.
+   Use the [hosted route](references/routes.md#hosted-delivery) or
+   [local fast-forward](references/routes.md#local-git-target) with the pinned branches.
+   Stop at preflight unless the user explicitly requested this merge.
 
 ### With a tracked spec
 
@@ -103,11 +118,11 @@ receive approval for a specific SHA. Keep the review private when publication is
 
 ## Review rounds
 
-Reuse an approval only after validating its receipt against the current SHA, base and spec.
+Reuse an approval only after validating its receipt against the current SHA, base and any applicable spec.
 Check the latest public verdict and outstanding objections again before merge. A later
 `REQUEST_CHANGES` on the same SHA cancels an earlier approval.
 
-Follow the spec's `review` mode. `claude`, the default on hosted routes, uses the authorized
+With a spec, follow its `review` mode. `claude`, the default on hosted routes, uses the authorized
 read-only companion. `local` requires the owner's decision on this commit.
 
 For Claude review, keep the thread, literal initial base and tracked spec fixed. Pass the evidence
@@ -125,8 +140,11 @@ companion. Save each completed verdict in a private file (the receipt). Use a un
 per round and keep it on retry. An incomplete round has no publishable verdict.
 
 - For Claude approval, save the output of `<plugin-root>/scripts/check-review.sh "$THREAD" "$SHA" "$BASE" "$SPEC"`.
-- For a round that requests changes, including the last one, save `codex-tuner-verdict: REQUEST_CHANGES <full SHA>`.
-- For local review, use the same format with the owner's `APPROVE` or `REQUEST_CHANGES` decision.
+- For any other verdict, save `codex-tuner-verdict: <APPROVE|REQUEST_CHANGES> <full SHA>`.
+  Under `review: local`, use the owner's decision.
+- [Without a spec](#without-a-tracked-spec), add a second line to that receipt:
+  `codex-tuner-scope: <source branch> <target branch> <full comparison base SHA>`.
+  Keep both lines together. A different branch or base needs a new review.
 
 Read [delivery routes](references/routes.md) before the first remote write. Once a round is
 recorded, push its candidate when authorized, then publish the verdict from its receipt. If the
@@ -177,7 +195,7 @@ merge follow [SDLC procedures](../run/references/sdlc.md#merge-and-cleanup).
 
 ### Rollout
 
-Immediately before each merge attempt or merge handoff, check the spec's prerequisites.
+Immediately before each merge attempt or merge handoff, check rollout prerequisites from the spec or request.
 Repeat any [recovery record](../spec/SKILL.md#establish-the-outcome) in full to the user.
 For backups, hold the merge only for what has to be saved before it.
 Run any `rollout` command and include it in every merge handoff. Hold the merge and report

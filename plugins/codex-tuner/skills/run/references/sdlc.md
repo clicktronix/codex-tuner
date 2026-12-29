@@ -8,7 +8,7 @@ for branch safety. Preserve stricter repository policy.
 
 ## Tracker and boards
 
-Use the spec's tracker and write permissions. `tracker: none` keeps the task in its spec.
+Use the spec's tracker and write permissions or the [delivery rules without a spec](../../delivery/SKILL.md#without-a-tracked-spec). `tracker: none` keeps the task in its spec.
 Existing local issue stores, GitLab and GitHub keep their own procedures. Phases reviewed separately
 may share a parent issue; the implemented sub-issue owns the branch and PR/MR.
 

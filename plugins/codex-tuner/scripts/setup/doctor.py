@@ -12,6 +12,9 @@ import subprocess
 import sys
 import time
 
+sys.dont_write_bytecode = True
+from heavy_commands import entries
+
 PLUGIN = Path(__file__).resolve().parents[2]
 
 
@@ -179,6 +182,17 @@ class Doctor:
             self.row('ok', 'dev checkout, version not compared')
 
     def repository(self):
+        try:
+            commands = entries(self.repo)
+        except (OSError, ValueError) as error:
+            self.row('WARN', f'cannot read heavy-command list: {error}')
+        else:
+            if commands:
+                unit = 'entry' if len(commands) == 1 else 'entries'
+                self.row('ok', f'heavy-command list: {len(commands)} {unit} (.claude/cc-tuner/heavy-commands)')
+            else:
+                state = 'not written' if commands is None else 'has no entries'
+                self.row('WARN', f'heavy-command list {state} — $codex-tuner:setup install heavy-commands')
         for node, script in (('agent-rules', 'agent-rules-setup.py'), ('sdlc', 'setup/sdlc.py')):
             rc, out, _ = self.run(
                 sys.executable, str(PLUGIN / 'scripts' / script), 'check', '--repo', str(self.repo)

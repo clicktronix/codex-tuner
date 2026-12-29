@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checked merge boundary for codex-tuner.
 #
+# merge.sh --no-spec <branch> <target> [--check-only] [--ci <mode>] <pr> <strategy> <sha> <base-sha>
 # merge.sh [--check-only] [--ci required|any|none:<reason>] <pr> <squash|merge> <candidate-sha> <review-thread> <base-sha> <spec-path>
 set -u
 
@@ -10,17 +11,22 @@ SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 die() { printf 'codex-tuner merge: %s\n' "$1" >&2; exit 1; }
 
 # The mode passed must be the spec's; a spec without `ci` means required.
+NO_SPEC=""
 CHECK_ONLY=""
 CI_MODE=required
 CI_REASON=""
 while :; do
   case "${1:-}" in
+    --no-spec)
+      [ -z "$NO_SPEC" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ] || die "--no-spec needs one source and target"
+      NO_SPEC=1; BRANCH="$2"; TARGET="$3"; shift 3 ;;
     --check-only) CHECK_ONLY=1; shift ;;
     --ci)
       [ -n "${2:-}" ] || die "--ci needs a mode: required, any, or none:<reason>"
       case "$2" in
         required|any) CI_MODE="$2" ;;
-        none:?*)      CI_MODE=none; CI_REASON="${2#none:}" ;;
+        none:?*)      [[ "${2#none:}" =~ [^[:space:]] ]] || die "--ci none needs a reason"
+                      CI_MODE=none; CI_REASON="${2#none:}" ;;
         none|none:)   die "--ci none needs a reason: --ci 'none:<why this repository runs no CI>'" ;;
         *)            die "unknown --ci mode '$2' (expected required, any, or none:<reason>)" ;;
       esac
@@ -29,14 +35,19 @@ while :; do
   esac
 done
 
-PR="${1:-}"; STRATEGY="${2:-}"; SHA="${3:-}"; THREAD="${4:-}"; BASE="${5:-}"; SPEC="${6:-}"
-[ -n "$PR" ] && [ -n "$STRATEGY" ] && [ -n "$SHA" ] && [ -n "$THREAD" ] \
-  && [ -n "$BASE" ] && [ -n "$SPEC" ] \
-  || die "usage: merge.sh [--check-only] [--ci required|any|none:<reason>] <pr> <squash|merge> <candidate-sha> <review-thread> <base-sha> <spec-path>"
-# Options are read before the positionals, so a flag written after them is not a flag. Taking it
-# silently as a positional refuses for a reason that names the wrong problem.
-[ "$#" -le 6 ] || die "too many arguments: '$7' came after the positional ones. Flags go first: merge.sh [--check-only] [--ci <mode>] <pr> <strategy> <sha> <thread> <base> <spec>"
-case "$THREAD" in --*) die "'$THREAD' looks like a flag, but it is in the review-thread position — flags go before <pr>" ;; esac
+PR="${1:-}"; STRATEGY="${2:-}"; SHA="${3:-}"
+if [ -n "$NO_SPEC" ]; then
+  [ "$#" -eq 4 ] || die "usage: merge.sh --no-spec <branch> <target> [--check-only] [--ci <mode>] <pr> <strategy> <sha> <base-sha>"
+  BASE="$4"
+  [ "$BRANCH" != "$TARGET" ] && git check-ref-format "refs/heads/$BRANCH" && git check-ref-format "refs/heads/$TARGET" \
+    || die "expected distinct source and target branches"
+else
+  THREAD="${4:-}"; BASE="${5:-}"; SPEC="${6:-}"
+  [ -n "$THREAD" ] && [ -n "$BASE" ] && [ -n "$SPEC" ] \
+    || die "usage: merge.sh [--check-only] [--ci <mode>] <pr> <strategy> <sha> <thread> <base> <spec>"
+  [ "$#" -le 6 ] || die "too many arguments: flags go before <pr>"
+  case "$THREAD" in --*) die "'$THREAD' looks like a flag, but it is in the review-thread position — flags go before <pr>" ;; esac
+fi
 case "$PR" in ''|0|*[!0-9]*) die "pull request must be a positive number" ;; esac
 [ "$PR" -gt 0 ] 2>/dev/null || die "pull request must be a positive number"
 case "$STRATEGY" in squash|merge) ;; *) die "strategy must be squash or merge" ;; esac
@@ -50,19 +61,26 @@ clean() {
 clean || die "candidate worktree is not clean"
 [ "$(git rev-parse HEAD)" = "$SHA" ] || die "current HEAD is not candidate $SHA"
 [[ "$BASE" =~ ^[a-f0-9]+$ ]] && [ "${#BASE}" = "${#SHA}" ] || die "expected full base SHA"
-CONTRACT="$(python3 "$SCRIPTS/delivery_spec.py" "$SHA" "$SPEC")" || exit 1
-spec_field() { jq -r --arg key "$1" '.[$key] // ""' <<< "$CONTRACT"; }
-SPEC_TARGET="$(spec_field target)"
-HOST="$(spec_field host)"
-[ "${HOST:-github}" = github ] || die "use the spec's $HOST delivery route"
-DELIVERY="$(spec_field delivery)"
-case "$DELIVERY" in ''|merge) ;; *) [ -n "$CHECK_ONLY" ] || die "spec delivery is $DELIVERY; merge is reserved" ;; esac
-REVIEW="$(spec_field review)"
-SPEC_CI="$(spec_field ci)"
-REQUESTED_CI="$CI_MODE${CI_REASON:+:$CI_REASON}"
-[ "$REQUESTED_CI" = "${SPEC_CI:-required}" ] || die "CI mode differs from the spec: got '$REQUESTED_CI', spec has '${SPEC_CI:-required}'"
-SPEC_MERGE="$(spec_field merge)"
-[ -z "$SPEC_MERGE" ] || [ "$SPEC_MERGE" = "$STRATEGY" ] || die "strategy differs from the spec"
+if [ -n "$NO_SPEC" ]; then
+  python3 "$SCRIPTS/delivery_spec.py" --no-spec "$SHA" "$BRANCH" "$TARGET" || exit 1
+  REVIEW=local
+  DELIVERY=merge
+else
+  CONTRACT="$(python3 "$SCRIPTS/delivery_spec.py" "$SHA" "$SPEC")" || exit 1
+  spec_field() { jq -r --arg key "$1" '.[$key] // ""' <<< "$CONTRACT"; }
+  BRANCH="$(spec_field branch)"
+  TARGET="$(spec_field target)"
+  HOST="$(spec_field host)"
+  [ "${HOST:-github}" = github ] || die "use the spec's $HOST delivery route"
+  DELIVERY="$(spec_field delivery)"
+  case "$DELIVERY" in ''|merge) ;; *) [ -n "$CHECK_ONLY" ] || die "spec delivery is $DELIVERY; merge is reserved" ;; esac
+  REVIEW="$(spec_field review)"
+  SPEC_CI="$(spec_field ci)"
+  REQUESTED_CI="$CI_MODE${CI_REASON:+:$CI_REASON}"
+  [ "$REQUESTED_CI" = "${SPEC_CI:-required}" ] || die "CI mode differs from the spec: got '$REQUESTED_CI', spec has '${SPEC_CI:-required}'"
+  SPEC_MERGE="$(spec_field merge)"
+  [ -z "$SPEC_MERGE" ] || [ "$SPEC_MERGE" = "$STRATEGY" ] || die "strategy differs from the spec"
+fi
 
 DEST="$(python3 "$SCRIPTS/destination.py")" || die "cannot resolve delivery remote"
 IFS=$'\t' read -r REMOTE FORGE PROJECT <<< "$DEST"
@@ -77,14 +95,13 @@ PRJSON="$(pr view "$PR" --json state,isDraft,isCrossRepository,baseRefName,headR
 jq -e '.state == "OPEN" and .isCrossRepository == false' <<< "$PRJSON" >/dev/null \
   || die "expected an open PR in the delivery project"
 jq -e '.isDraft == false' <<< "$PRJSON" >/dev/null || die "the PR is still a draft"
-SPEC_BRANCH="$(spec_field branch)"
-[ "$SPEC_BRANCH" = "$(jq -r '.headRefName // empty' <<< "$PRJSON")" ] || die "PR source differs from the spec branch"
+[ "$BRANCH" = "$(jq -r '.headRefName // empty' <<< "$PRJSON")" ] || die "PR source differs from the expected branch"
 HEAD_SHA="$(printf '%s' "$PRJSON" | jq -r '.headRefOid // empty')"
 BASE_REF="$(printf '%s' "$PRJSON" | jq -r '.baseRefName // empty')"
 [ "$HEAD_SHA" = "$SHA" ] \
   || die "the head of $PR is ${HEAD_SHA:-unknown}, not candidate $SHA"
-[ -n "$BASE_REF" ] && [ "$BASE_REF" = "$SPEC_TARGET" ] \
-  || die "the base of $PR is ${BASE_REF:-unknown}, not spec target $SPEC_TARGET"
+[ -n "$BASE_REF" ] && [ "$BASE_REF" = "$TARGET" ] \
+  || die "the base of $PR is ${BASE_REF:-unknown}, not expected target $TARGET"
 # The review base stays fixed while the delivery target advances. Both must be in this history.
 [ "$BASE" != "$SHA" ] || die "reviewed base $BASE must be a proper ancestor of the candidate, not the candidate itself"
 git -C "$ROOT" merge-base --is-ancestor "$BASE" "$SHA" 2>/dev/null \
@@ -98,6 +115,9 @@ check_target() {
   tip="${tip%%[[:space:]]*}"
   git -C "$ROOT" merge-base --is-ancestor "$tip" "$SHA" 2>/dev/null \
     || die "the target advanced to $tip and candidate $SHA does not include it — integrate the target, re-verify affected evidence, obtain approval for the new candidate, then merge"
+  if [ -n "$NO_SPEC" ]; then
+    git merge-base --is-ancestor "$BASE" "$tip" || die "comparison base is outside the target history"
+  fi
 }
 check_target
 
@@ -133,7 +153,8 @@ if [ -n "$DELIVERY" ]; then
     || die "missing verification evidence for $SHA"
 fi
 check_reviews() {
-  local REVIEWS OBJECTIONS VERDICT
+  local REVIEWS OBJECTIONS VERDICT scope=""
+  if [ -n "$NO_SPEC" ]; then scope="codex-tuner-scope: $BRANCH $TARGET $BASE"; fi
   REVIEWS="$(api "repos/$PROJECT/pulls/$PR/reviews" --paginate --slurp)" || die "cannot read PR review records"
   # An owner's, member's or collaborator's standing request for changes stops the merge: the latest review of
   # each such account that approves, requests changes or is dismissed is that account's standing. The user's own
@@ -144,12 +165,16 @@ check_reviews() {
     | join(", ")' <<< "$REVIEWS")" || die "cannot read PR review records"
   [ -z "$OBJECTIONS" ] \
     || die "$OBJECTIONS requested changes on $PR. Answer the review and ask for another one, or have the user dismiss it on GitHub"
-  VERDICT="$(jq -r --arg sha "$SHA" --arg me "$ME" '
+  VERDICT="$(jq -r --arg scope "$scope" --arg sha "$SHA" --arg me "$ME" '
     [.[][] | select(.commit_id == $sha and .user.login == $me and .state == "COMMENTED")
       | . + {first: ((.body // "") | split("\n")[0] | sub("[ \\t\\r]+$"; ""))}
       | select(.first == ("codex-tuner-verdict: APPROVE " + $sha)
             or .first == ("codex-tuner-verdict: REQUEST_CHANGES " + $sha))]
-    | sort_by(.submitted_at, .id) | last | .first // ""' <<< "$REVIEWS")"
+    | sort_by(.submitted_at, .id) | last
+    | ((.body // "") | split("\n")[1] // "" | sub("\\r$";"")) as $second
+    | if .first == ("codex-tuner-verdict: APPROVE " + $sha)
+        and (if $scope == "" then ($second | startswith("codex-tuner-scope:")) else $second != $scope end)
+      then "scope changed" else .first // "" end' <<< "$REVIEWS")"
   case "$VERDICT" in
     "codex-tuner-verdict: APPROVE $SHA") ;;
     "") die "no codex-tuner verdict from $ME on $SHA" ;;
@@ -160,7 +185,7 @@ check_reviews
 
 if [ "$CI_MODE" = none ]; then
   { [ -n "$NONE_REPORTED" ] || [ "${TOTAL:-0}" -eq 0 ]; } 2>/dev/null \
-    || die "the spec declares 'ci: none' but $TOTAL check(s) are reported on $SHA — a waiver covers CI that does not exist, never CI that ran. Correct the spec's ci: mode and let those checks decide."
+    || die "requested 'ci: none' but $TOTAL check(s) are reported on $SHA — a waiver covers CI that does not exist, never CI that ran. Use required or any as the repository requires."
   # Only the delivery account can attest to the local substitute.
   LOCAL_CI="$(printf '%s' "$COMMENTS" | jq -r --arg sha "$SHA" --arg me "$ME" '
     [ .[][] | select(.user.login == $me)
@@ -175,7 +200,7 @@ if [ "$CI_MODE" = none ]; then
   printf 'codex-tuner merge: no CI reported on %s; merging under a recorded waiver: %s\n' "$SHA" "$CI_REASON" >&2
   printf 'codex-tuner merge: local verification claimed on the pull request: %s\n' "$LOCAL_CI" >&2
 else
-  [ "${TOTAL:-0}" -gt 0 ] 2>/dev/null || die "no $CI_LABEL CI checks ran on $SHA — absent CI is unproven CI. Make CI run on this commit, or correct the spec's 'ci:' mode to how this repository actually verifies a candidate, and re-run with the mode the spec then declares."
+  [ "${TOTAL:-0}" -gt 0 ] 2>/dev/null || die "no $CI_LABEL CI checks ran on $SHA — absent CI is unproven CI. Run CI on this commit or correct the CI mode to match the repository."
   # A skipped check (a job whose `if:` was false) counts neither way, as on GitHub; at least one
   # selected check must have passed.
   BAD="$(printf '%s' "$CHECKS" | jq -r '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length')"
@@ -187,7 +212,7 @@ fi
 read_current_pr() {
   STATE="$(pr view "$PR" --json state,isDraft,isCrossRepository,headRefOid,baseRefName,headRefName,reviewDecision,mergeStateStatus 2>"$ERR")" \
     || die "cannot re-read pull request '$PR' after CI: $(reason)"
-  jq -e --arg head "$SHA" --arg target "$SPEC_TARGET" --arg branch "$SPEC_BRANCH" '
+  jq -e --arg head "$SHA" --arg target "$TARGET" --arg branch "$BRANCH" '
     .headRefOid == $head and .baseRefName == $target
     and .headRefName == $branch
     and .state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$STATE" >/dev/null \
@@ -224,8 +249,10 @@ if [ -n "$CHECK_ONLY" ]; then
     printf 'GitHub blocks %s: it waits for an approval, a check, another branch rule or the merge queue\n' "$PR"
     RESULT="codex-tuner checks passed for"
   fi
-  printf '%s %s (--%s) at %s: required review, public verdict, CI (--ci %s), base, and head are current\n' \
-    "$RESULT" "$PR" "$STRATEGY" "$SHA" "$CI_MODE"
+  review_label="required review"
+  if [ -n "$NO_SPEC" ]; then review_label="local review without spec"; fi
+  printf '%s %s (--%s) at %s: %s, public verdict, CI (--ci %s), base, and head are current\n' \
+    "$RESULT" "$PR" "$STRATEGY" "$SHA" "$review_label" "$CI_MODE"
   exit 0
 fi
 

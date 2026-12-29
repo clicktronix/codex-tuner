@@ -11,6 +11,8 @@ git init -q --object-format="$format" -b main "$TMP/repo-$format"
 cd "$TMP/repo-$format"
 git config user.name test
 git config user.email test@example.invalid
+git commit --allow-empty -qm prod
+git branch prod
 git commit --allow-empty -qm base
 base="$(git rev-parse HEAD)"
 git worktree add -q -b task "$TMP/worktree-$format"
@@ -74,6 +76,8 @@ note "codex-tuner-verdict: REQUEST_CHANGES $sha"
 if gate --check-only 2>/dev/null; then echo "FAIL stale judgement"; exit 1; fi
 note "codex-tuner-verdict: APPROVE $sha"
 gate --check-only
+if python3 "$GATE" --check-only --no-spec task main "$sha" local "$base" 2>"$TMP/error"; then exit 1; fi
+grep -q 'declares branch task' "$TMP/error"
 unrelated="$(git commit-tree -m unrelated "$(git mktree </dev/null)")"
 if python3 "$GATE" --check-only "$sha" local "$unrelated" "$spec" 2>"$TMP/error"; then echo "FAIL an unrelated review base passed"; exit 1; fi
 grep -q 'not an ancestor' "$TMP/error"
@@ -110,9 +114,63 @@ git -C "$TMP/repo-$format" checkout -q --detach main
 git update-ref refs/heads/main "$base" "$sha"
 gate
 [ "$(git rev-parse refs/heads/main)" = "$sha" ]
+git update-ref refs/heads/main "$base" "$sha"
+# A separate task, with no tracked delivery contract.
+git switch -qc plain
+git commit --allow-empty -qm plain
+sha="$(git rev-parse HEAD)"
+without_spec() { python3 "$GATE" --no-spec plain main "$@" "$sha" local "$base"; }
+scope_approval() { note "codex-tuner-verdict: APPROVE $sha
+codex-tuner-scope: plain main $base"; }
+if without_spec --check-only 2>"$TMP/error"; then exit 1; fi
+grep -q 'no codex-tuner notes' "$TMP/error"
+note "codex-tuner-verified: $sha
+[test] local fixture passed"
+scope_approval
+if without_spec --check-only 2>"$TMP/error"; then exit 1; fi
+grep -q 'missing local CI evidence' "$TMP/error"
+note "codex-tuner-local-ci: $sha Bash fixture exited 0"
+note "codex-tuner-verdict: REQUEST_CHANGES $sha"
+if without_spec --check-only 2>/dev/null; then echo "FAIL stale judgement without spec"; exit 1; fi
+note "codex-tuner-verdict: APPROVE $sha"
+if without_spec --check-only 2>/dev/null; then echo 'FAIL unscoped approval'; exit 1; fi
+scope_approval
+without_spec --check-only
+for pair in "prod $base" "main $(git rev-parse prod)"; do
+  read -r target comparison <<< "$pair"
+  if python3 "$GATE" --check-only --no-spec plain "$target" "$sha" local "$comparison" 2>/dev/null; then
+    echo 'FAIL approval reused for another target or base'; exit 1
+  fi
+done
+if python3 "$GATE" --check-only --no-spec other main "$sha" local "$base" 2>/dev/null; then exit 1; fi
+if python3 "$GATE" --check-only --no-spec plain main "$sha" local "$base" "$spec" 2>/dev/null; then exit 1; fi
+if python3 "$GATE" --check-only "$sha" local "$base" 2>/dev/null; then exit 1; fi
+without_spec
+[ "$(git rev-parse refs/heads/main)" = "$sha" ]
 # The local verdict receiver accepts the same object format as the candidate repository.
 printf 'CODEX_CC_REQUIRED_REVIEW APPROVE thread=task head=%s tree=%s fingerprint=%064d base_sha=%s spec_path=%s\n' \
   "$sha" "$(git rev-parse HEAD^{tree})" 0 "$base" "$spec" > "$TMP/receipt"
 python3 "$ROOT/plugins/codex-tuner/scripts/finish-review.py" "$TMP/receipt" | grep -Fq "codex-tuner-verdict: APPROVE $sha"
+# Only real Markdown contracts count, even when Git suppresses diffs for them.
+CHECK="$ROOT/plugins/codex-tuner/scripts/delivery_spec.py"
+cat > guide.md <<'GUIDE'
+```md
+## Delivery
+branch: example
+target: main
+```
+GUIDE
+cp guide.md fixture.sh
+printf 'branch: example\ntarget: main\n' > pipeline.yml
+printf '*.MD -diff\n' > .gitattributes
+printf '```code``` text\n## Delivery\nbranch: covered\ntarget: main\ndelivery: local\n' > 'Tracked work.MD'
+git add -- guide.md fixture.sh pipeline.yml .gitattributes 'Tracked work.MD'
+git commit -qm 'candidate with examples'
+tree="$(git rev-parse HEAD)"
+git config color.grep always
+git config grep.patternType fixed
+python3 "$CHECK" --no-spec "$tree" example main
+if python3 "$CHECK" --no-spec "$tree" covered main 2>"$TMP/error"; then echo 'FAIL missed tracked spec'; exit 1; fi
+grep -Fq 'Tracked work.MD' "$TMP/error"
 ) ; done
 echo "PASS local verification, refusal, preflight and pinned fast-forward"
