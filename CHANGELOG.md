@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/clicktronix/codex-tuner/compare/v0.14.0...v0.15.0) (2026-12-29)
+
+
+### Features
+
+* **delivery:** check merges without a spec and set up heavy commands ([#44](https://github.com/clicktronix/codex-tuner/issues/44)) ([1cc7ca5](https://github.com/clicktronix/codex-tuner/commit/1cc7ca5505faf57befb0b418b8589734099cbd2d))
+
 ## [0.14.0](https://github.com/clicktronix/codex-tuner/compare/v0.13.0...v0.14.0) (2026-12-28)
 
 
